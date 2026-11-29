@@ -242,6 +242,22 @@ class PeopleInLifeTest {
     }
 
     @Test
+    fun theFirstLookTakesTheFileOfSomeoneDeletedOnThePhoneAsRemoved() = runBlocking {
+        val (dana, _) = seed()
+        // Files as 2.6 left them: Dana's, and one for a person deleted on the phone before that
+        // delete was saved.
+        pc(path("dana-whitfield", dana), PeopleFiles.personFile(dao.person(dana)!!, repository.snapshot()))
+        pc("people/tomas-reyes-99.json", PeopleFiles.personFile(PersonEntity(id = 99, name = "Tomas Reyes", createdAt = 1, updatedAt = 1), repository.snapshot()))
+
+        assertTrue(people.takeInChanges().firstLook)
+        people.save()
+
+        assertNull(dao.allPeople().firstOrNull { it.name == "Tomas Reyes" })
+        assertNull(folder.text("people/tomas-reyes-99.json"))
+        assertFalse(people.takeInChanges().anything)
+    }
+
+    @Test
     fun aReportClearedOnThePcIsClearedHere() = runBlocking {
         seed()
         repository.recordFeedback(AiFeedbackEntity(stage = "agent", label = "wrong_target", userMessage = "Met Dana.", assistantMessage = "Saved.", appVersion = "2.7", createdAt = 40))

@@ -266,10 +266,12 @@ class PeopleInLife(
         val known = snapshot.people.associateBy { it.id }
         if (base.isEmpty && known.isNotEmpty()) {
             // The first look since the files became the master copy (2.7), or since People was loaded:
-            // the files count as what the phone last wrote, and the next save adds what they lack.
+            // the files count as what the phone last wrote, and the next save adds what they lack. A
+            // file whose person the phone no longer has was left by a delete not yet saved, so the
+            // next save removes it, rather than this look bringing the person back.
             texts.forEach { (path, text) ->
                 val id = PeopleFiles.idOf(path)
-                if (PeopleFiles.isPersonFile(path) && id != null && id in known) base.setPerson(id, text)
+                if (PeopleFiles.isPersonFile(path) && id != null && id > 0) base.setPerson(id, text)
             }
             texts[PeopleFiles.REPORTS]?.let(base::setReports)
             return TakeIn(firstLook = true)
