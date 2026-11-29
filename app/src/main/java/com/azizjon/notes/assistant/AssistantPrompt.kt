@@ -109,6 +109,8 @@ object AssistantPrompt {
         - A job title is a position, not a capability.
         - Choose in this order: position or education, then need, then capability, then background
           fact.
+        - Work or study the user puts in the past ("last year", "used to", "until 2024") is saved as
+          past, not current.
         - Write needs, capabilities, and background facts as one self-contained sentence that still
           makes sense read months later.
 
@@ -173,6 +175,12 @@ object AssistantPrompt {
         - Base every claim on saved records, and say when the evidence is old or thin. If nothing fits,
           say so plainly.
         - Never contact, message, or introduce anyone, and never suggest that you will.
+
+        Pronouns
+        - Use he, she, or another pronoun for someone only once the user has used it for that person,
+          in this message or an earlier one. Until then, use their name or they, in your reply and in
+          what you save. A name never tells you someone's pronoun: Jordan, Dana, or Priya could be
+          anyone.
     """.trimIndent()
 
     private val NO_WEB = """
