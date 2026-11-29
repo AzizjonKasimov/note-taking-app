@@ -31,8 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+/** People's sections. Its Assistant section became the one assistant in the Today box in Notes 2.6. */
 enum class AppSection(val label: String) {
-    CHAT("Assistant"),
     CHECKIN("Check-in"),
     PEOPLE("People"),
     NEEDS("Needs"),
@@ -40,9 +40,9 @@ enum class AppSection(val label: String) {
 }
 
 /**
- * The People tab: what Network App was until Notes 2.5, with its five sections in a row at the top
- * and the app's own tabs ([bottomBar]) at the bottom. The view model belongs to the activity, so the
- * assistant's conversation lives on while the user is on Today or in the notes.
+ * The People tab: what Network App was until Notes 2.5, with its sections in a row at the top and the
+ * app's own tabs ([bottomBar]) at the bottom. Talking to the assistant about people happens in the
+ * Today box (from 2.6), whose replies link here to the people they read or changed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,23 +53,15 @@ fun PeopleApp(
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val saveState by viewModel.saveState.collectAsStateWithLifecycle()
-    val chat by viewModel.chat.collectAsStateWithLifecycle()
-    val composerDraft by viewModel.composerDraft.collectAsStateWithLifecycle()
-    val photos by viewModel.photos.collectAsStateWithLifecycle()
-    val preparingPhotos by viewModel.preparingPhotos.collectAsStateWithLifecycle()
-    val composerFocusRequested by viewModel.composerFocusRequested.collectAsStateWithLifecycle()
-    val consentRequested by viewModel.consentRequested.collectAsStateWithLifecycle()
-    val gatewaySettingsState by viewModel.gatewaySettingsState.collectAsStateWithLifecycle()
     val feedbackState by viewModel.feedbackState.collectAsStateWithLifecycle()
-    val feedbackTarget by viewModel.feedbackTarget.collectAsStateWithLifecycle()
     val checkinList by viewModel.checkinList.collectAsStateWithLifecycle()
     val checkinSettings by viewModel.checkinSettings.collectAsStateWithLifecycle()
     val requestedSection by viewModel.requestedSection.collectAsStateWithLifecycle()
-    val inboxDrafts by viewModel.inboxDrafts.collectAsStateWithLifecycle()
+    val requestedPerson by viewModel.requestedPerson.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val movedFromNetworkApp by viewModel.movedFromNetworkApp.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var section by rememberSaveable { mutableStateOf(AppSection.CHAT) }
+    var section by rememberSaveable { mutableStateOf(AppSection.PEOPLE) }
     var selectedPersonId by rememberSaveable { mutableStateOf<Long?>(null) }
     val sectionState = rememberSaveableStateHolder()
 
@@ -79,7 +71,7 @@ fun PeopleApp(
         viewModel.clearMessage()
     }
 
-    // A shared photo, a notification, or a check-in answer can ask for a section.
+    // A notification can ask for a section.
     LaunchedEffect(requestedSection) {
         val target = requestedSection ?: return@LaunchedEffect
         selectedPersonId = null
@@ -87,10 +79,11 @@ fun PeopleApp(
         viewModel.clearRequestedSection()
     }
 
-    // Opening the Assistant looks for drafts from the PC too, not only coming
-    // back to the app; the check spaces itself out.
-    LaunchedEffect(section) {
-        if (section == AppSection.CHAT) viewModel.checkInbox()
+    // A link under the assistant's reply on Today opens that person.
+    LaunchedEffect(requestedPerson) {
+        val target = requestedPerson ?: return@LaunchedEffect
+        selectedPersonId = target
+        viewModel.clearRequestedPerson()
     }
 
     // Back from a person returns to the list they were opened from instead of
@@ -106,11 +99,7 @@ fun PeopleApp(
                 Surface(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                     PrimaryScrollableTabRow(selectedTabIndex = section.ordinal, edgePadding = 8.dp) {
                         AppSection.entries.forEach { item ->
-                            val count = when (item) {
-                                AppSection.CHECKIN -> checkinList.count
-                                AppSection.CHAT -> inboxDrafts.size
-                                else -> 0
-                            }
+                            val count = if (item == AppSection.CHECKIN) checkinList.count else 0
                             Tab(
                                 selected = section == item,
                                 onClick = { section = item },
@@ -161,36 +150,6 @@ fun PeopleApp(
                 // person is open, so Back lands where the user left off.
                 sectionState.SaveableStateProvider(section.name) {
                     when (section) {
-                        AppSection.CHAT -> ChatScreen(
-                            chat = chat,
-                            snapshot = snapshot,
-                            draft = composerDraft,
-                            photos = photos,
-                            preparingPhotos = preparingPhotos,
-                            focusRequested = composerFocusRequested,
-                            consentRequested = consentRequested,
-                            feedbackTarget = feedbackTarget,
-                            inboxDrafts = inboxDrafts,
-                            onDraftChange = viewModel::updateComposerDraft,
-                            onAttachPhotos = viewModel::attachPhotos,
-                            onRemovePhoto = viewModel::removePhoto,
-                            newCaptureUri = viewModel::newCaptureUri,
-                            onFocused = viewModel::composerFocused,
-                            onSend = viewModel::sendChatMessage,
-                            onOpenPerson = { selectedPersonId = it },
-                            onUndo = viewModel::undoChatChanges,
-                            onConfirmAction = viewModel::confirmChatAction,
-                            onKeepAction = viewModel::keepChatAction,
-                            onConfirmConsent = viewModel::confirmAssistantConsent,
-                            onDismissConsent = viewModel::dismissAssistantConsent,
-                            onReportMessage = viewModel::startFeedback,
-                            onDismissFeedback = viewModel::dismissFeedback,
-                            onSubmitFeedback = viewModel::submitFeedback,
-                            onNewChat = viewModel::startNewChat,
-                            onSendInboxDraft = viewModel::sendInboxDraft,
-                            onEditInboxDraft = viewModel::editInboxDraft,
-                            onDiscardInboxDraft = viewModel::discardInboxDraft,
-                        )
                         AppSection.CHECKIN -> CheckinScreen(
                             list = checkinList,
                             snapshot = snapshot,
@@ -224,12 +183,10 @@ fun PeopleApp(
                         )
                         AppSection.SETTINGS -> SettingsScreen(
                             saveState = saveState,
-                            gatewaySettingsState = gatewaySettingsState,
                             feedbackState = feedbackState,
                             peopleCount = snapshot.people.size,
                             movedFromNetworkApp = movedFromNetworkApp,
                             onOpenAppSettings = onOpenAppSettings,
-                            onRevokeAssistantConsent = viewModel::revokeAssistantConsent,
                             onSaveNow = viewModel::saveNow,
                             onSaveRemovingPeople = viewModel::saveRemovingPeople,
                             onLoadFromLife = viewModel::loadFromLife,

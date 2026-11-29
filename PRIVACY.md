@@ -2,8 +2,8 @@
 
 The People tab (Network App until Notes 2.5) keeps private information about people: who they are,
 dated notes of conversations, what they need, and what they can offer. This page says what it keeps,
-where, and what leaves the phone. The rest of Notes, the notes repo, is described in the
-[README](README.md).
+where, and what leaves the phone, including through the assistant, which reads your notes and your
+people alike. The rest of Notes, the notes repo, is described in the [README](README.md).
 
 ## Where People's data lives
 
@@ -23,42 +23,44 @@ where, and what leaves the phone. The rest of Notes, the notes repo, is describe
 
 ## Moving from Network App
 
-Once, when you move: Network App 0.21 saves one last backup to its own data repo (if backups are
-set up), then hands everything to Notes on the phone, app to app: every person and record, the
-reports, and the check-in's answers. Nothing leaves the phone in that hand-over. Network App sends
-it only to Notes signed with Notes' own key, and Notes takes it only from Network App signed with
-Network App's key, and only while its People is empty. Notes then writes the `people/` folder.
+Once, when you move: Network App 0.21 hands everything to Notes on the phone, app to app: every
+person and record, the reports, and the check-in's answers. Nothing leaves the phone in that
+hand-over. Network App sends it only to Notes signed with Notes' own key, and Notes takes it only
+from Network App signed with Network App's key, and only while its People is empty. Notes then
+writes the `people/` folder.
 
 ## The assistant
 
-The **Assistant** section of People takes what you tell it about people and answers questions about
-them. The first message asks once for permission; you can take it back in People's settings, and
-without it everything else still works.
+From Notes 2.6 there is one assistant, the "tell me anything" box on Today, for your notes and your
+people alike: you tell it about people there, and ask it about them. The first message asks once for
+permission to read your notes and people; you can take it back in Settings → Assistant, and without
+it everything else still works.
 
 Each message starts an agent turn on your self-hosted AI gateway, with the app's one AI key
-(Settings → Assistant). The turn carries your message, a few earlier messages, the date and time
-zone, the assistant's instructions, and the list of its tools, but no saved records. The assistant
-then asks for tool calls; the phone runs each one against `people.db` and sends back only that
-call's result. A result can hold names, positions and education, notes and their dates, needs,
+(Settings → Assistant). The turn carries your message, any photos with it, a few earlier messages
+and what they changed, the date and time zone, the assistant's instructions (with your notes repo's
+`ASSISTANT.md` and the reminder list's rules), and the list of its tools, but no saved records. The
+assistant then asks for tool calls; the phone runs each one, against your notes repo's clone or
+against `people.db`, and sends back only that call's result. One turn may read both. A result can
+hold a note's text, or people's names, positions and education, notes and their dates, needs,
 capabilities, background facts, record ids, and statuses. It never holds a saved contact value; a
 profile says only whether one is saved. A contact value you type into a message is sent with it.
+The assistant's file tools never read or change the `people/` folder: People's records reach it only
+through its people tools.
 
 Tool results reach the gateway's operator and Anthropic, like the message. The gateway keeps no
 tool results after the turn and logs only tool names.
 
-**The people assistant never searches the web or opens web pages.** Its turns never ask the gateway
-for web tools. (Notes saved by Network App's earlier web lookups keep their label.)
+**The assistant never searches the web or opens web pages.** Its turns never ask the gateway for
+web tools. (Notes saved by Network App's earlier web lookups keep their label.)
 
-What the assistant saves is written at once and listed under its reply with **Undo**. Deleting a
-person, a note, or a record, and merging two people, never happen on the assistant's word: they wait
-on a card for your tap, and cannot be undone afterwards.
+What the assistant saves on people is written at once and listed under its reply with one **Undo**
+for all of it. Deleting a person, a note, or a record, and merging two people, never happen on the
+assistant's word: they wait on a card for your tap, and cannot be undone afterwards.
 
-Earlier messages are sent again with a new one (at most six, and 3,000 characters), from memory
-only; they are never stored.
-
-The "tell me anything" assistant on Today works on your notes repo, so it can also read a person's
-file in `people/` when a question needs it, which sends that file to the gateway like any note it
-reads. It cannot change those files.
+Earlier messages are sent again with a new one (at most four), from memory only; they are never
+stored. While a reply is being worked out, a notification keeps the app running, so leaving the app
+does not stop it.
 
 ## Photos
 
@@ -87,15 +89,16 @@ a message you send.
 ## Drafts from your PC
 
 `scripts/queue-draft.ps1` on your PC puts a draft, as a plain text file, in your notes repo's
-`people/drafts/` through GitHub. After the phone's next sync it waits above People's message box,
-and the phone deletes the file once you send, edit, or discard it. A draft reaches the gateway only
-when you tap **Send**.
+`people/drafts/` through GitHub. After the phone's next sync it waits above the box on Today, and
+the phone deletes the file once you send, edit, or discard it. A draft reaches the gateway only when
+you tap **Send**.
 
 ## Reported answers
 
-**Report a problem** on a reply stores, on the phone, your message, the reply, and its tool calls
-(contact values removed). Reports are saved in `people/reports.json` in your notes repo and never go
-to the gateway. Delete one in People's settings once its fault is fixed.
+**Report a problem** under a reply stores, on the phone, your message, the reply, what it changed,
+and its people tool calls (contact values removed). Reports are saved in `people/reports.json` in
+your notes repo and never go to the gateway. Delete one in People's settings once its fault is
+fixed.
 
 ## Lookups on your PC
 

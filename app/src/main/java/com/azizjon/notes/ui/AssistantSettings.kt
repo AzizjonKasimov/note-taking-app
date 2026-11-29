@@ -21,15 +21,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azizjon.notes.NotesApplication
 
 /**
- * The assistant's key to the user's AI gateway. It is entered here rather than shipped in the app,
- * since the app's releases are public, and kept sealed like the GitHub token.
+ * The assistant's key to the user's AI gateway, and its permission to read. The key is entered here
+ * rather than shipped in the app, since the app's releases are public, and kept sealed like the
+ * GitHub token.
  */
 @Composable
 fun AssistantSettingsCard() {
-    val keys = (LocalContext.current.applicationContext as NotesApplication).gatewayKey
+    val app = LocalContext.current.applicationContext as NotesApplication
+    val keys = app.gatewayKey
+    val allowed by app.assistant.consented.collectAsStateWithLifecycle()
     var saved by remember { mutableStateOf(keys.hasToken()) }
     var entry by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -38,12 +42,21 @@ fun AssistantSettingsCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Assistant", style = MaterialTheme.typography.titleMedium)
             Text(
-                "The box at the bottom of Today. What you write or say there goes to Claude through your own AI " +
-                    "gateway, with the notes the assistant reads to file it. Each change it makes is a commit you " +
-                    "can undo.",
+                "The box at the bottom of Today, one assistant for your notes and your people. What you write, say, " +
+                    "or photograph there goes to Claude through your own AI gateway, with the notes and people's " +
+                    "records it reads to file it, never contact values, and never to the web. Each change it makes " +
+                    "can be undone from its reply.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (allowed) "Allowed to read your notes and people." else "Asks before it first reads your notes and people.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (allowed) TextButton(onClick = app.assistant::revoke) { Text("Take back") }
+            }
             Text(
                 if (saved) "Your AI gateway key is saved." else "No AI gateway key yet.",
                 style = MaterialTheme.typography.bodyMedium,

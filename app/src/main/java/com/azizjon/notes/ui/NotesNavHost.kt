@@ -112,7 +112,7 @@ private fun NotesNavGraph(
         MainTab.PEOPLE -> navController.navigate(Routes.PEOPLE) { launchSingleTop = true }
     }
 
-    // A photo or text shared from another app, or People's evening check-in, asks for People.
+    // People's evening check-in asks for People's check-in.
     val requestedPeopleSection by people.requestedSection.collectAsStateWithLifecycle()
     LaunchedEffect(requestedPeopleSection) {
         if (requestedPeopleSection == null) return@LaunchedEffect
@@ -120,8 +120,18 @@ private fun NotesNavGraph(
         if (route != Routes.PEOPLE && route?.startsWith(Routes.EDIT) != true) selectTab(MainTab.PEOPLE)
     }
 
-    // A reminder tapped while the app is open shows Today, unless a note is open in the editor.
+    // A share from another app, the check-in's "Add", or the evening check-in's "Tell the
+    // assistant" fills the box on Today, so Today shows, unless a note is open in the editor.
     val app = LocalContext.current.applicationContext as NotesApplication
+    val composer = app.composer
+    val boxRequested by composer.openRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(boxRequested) {
+        if (!boxRequested) return@LaunchedEffect
+        if (navController.currentDestination?.route?.startsWith(Routes.EDIT) != true) showToday()
+        composer.openHandled()
+    }
+
+    // A reminder tapped while the app is open shows Today, unless a note is open in the editor.
     val reminders = app.reminders
     LaunchedEffect(Unit) {
         reminders.openToday.collect {
@@ -132,6 +142,7 @@ private fun NotesNavGraph(
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.TODAY) {
             val sync by viewModel.syncStatus.collectAsStateWithLifecycle()
+            val network by people.snapshot.collectAsStateWithLifecycle()
             TodayScreen(
                 viewModel = todayViewModel(),
                 sync = sync,
@@ -141,6 +152,13 @@ private fun NotesNavGraph(
                 bottomBar = {
                     AssistantBar(
                         session = app.assistant,
+                        composer = composer,
+                        drafts = app.people.drafts,
+                        personName = { id -> network.person(id)?.name },
+                        onOpenPerson = { id ->
+                            people.openPerson(id)
+                            selectTab(MainTab.PEOPLE)
+                        },
                         onOpenFile = { path -> navController.navigate(Routes.edit(path)) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                         tabs = { MainTabs(MainTab.TODAY, ::selectTab) },

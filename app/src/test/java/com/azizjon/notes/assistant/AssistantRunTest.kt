@@ -1,5 +1,8 @@
 package com.azizjon.notes.assistant
 
+import com.azizjon.notes.people.ai.PeopleTools
+import com.azizjon.notes.people.data.PersonEntity
+import com.azizjon.notes.people.data.memoryPeople
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
@@ -16,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A stand-in for the gateway that plays a fixed list of tool calls, then replies. */
-private class ScriptedGateway(
+internal class ScriptedGateway(
     private val calls: List<Pair<String, JSONObject>>,
     private val reply: String,
     private val failAt: Int? = null,
@@ -26,6 +29,8 @@ private class ScriptedGateway(
     var input: String? = null
     var model: String? = null
     var effort: String? = null
+    var tools: List<String> = emptyList()
+    var images: List<String> = emptyList()
     val results = mutableListOf<Pair<String, Boolean>>()
     var cancelled = false
     /** Completed when the call at this step is handed out, for tests that stop a turn halfway. */
@@ -35,11 +40,21 @@ private class ScriptedGateway(
 
     override val configured = true
 
-    override suspend fun start(system: String, input: String, tools: JSONArray, maxSteps: Int, model: String?, effort: String?): AgentEvent {
+    override suspend fun start(
+        system: String,
+        input: String,
+        tools: JSONArray,
+        maxSteps: Int,
+        model: String?,
+        effort: String?,
+        images: List<String>,
+    ): AgentEvent {
         this.system = system
         this.input = input
         this.model = model
         this.effort = effort
+        this.tools = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }
+        this.images = images
         return next()
     }
 
@@ -164,5 +179,70 @@ class AssistantRunTest {
                 "  Your changes: Added a reminder\n\nThe user's message:\nNo, make it Saturday",
             input,
         )
+    }
+
+    @Test
+    fun oneTurnUsesThePeopleToolsBesideTheFilesTools() = runBlocking {
+        val repo = repo()
+        val (store, dao) = memoryPeople()
+        val dana = dao.insertPerson(PersonEntity(name = "Dana Whitfield", createdAt = 1L, updatedAt = 1L))
+        val gateway = ScriptedGateway(
+            listOf(
+                "find_people" to JSONObject().put("query", "Dana"),
+                "add_note" to JSONObject().put("person_id", dana).put("text", "Dana is moving to Seoul in December.")
+                    .put("records", JSONArray().put(JSONObject().put("kind", "fact").put("text", "Dana Whitfield is moving to Seoul in December."))),
+                add("1. A bus app.", "Added the bus app idea"),
+            ),
+            reply = "Saved on Dana that she is moving to Seoul, and the bus app idea.",
+        )
+        var marked = 0
+        val assistant = Assistant(gateway, AssistantTools(repo), repo, people = PeopleTools(store, beforeWrite = { marked++ }), clock = clock)
+        val progress = mutableListOf<String>()
+        val log = TurnLog()
+        val outcome = assistant.run("Dana is moving to Seoul. Idea: a bus app", emptyList(), log) { progress += it }
+
+        assertNull(outcome.error)
+        // Both sets of tools go to the model, and the prompt carries People's rules.
+        assertTrue(gateway.tools.containsAll(listOf("read_file", "add_text", "find_people", "add_note", "merge_people")))
+        assertTrue(gateway.system!!.contains("Choosing the record type"))
+        assertEquals(listOf("Added the bus app idea"), outcome.changes.map { it.summary })
+        assertTrue(log.people.saved.isNotEmpty())
+        assertTrue(log.people.changes.isNotEmpty())
+        assertTrue(marked > 0)
+        assertTrue(dana in log.people.people)
+        // People's labels lose their "…", which the box adds.
+        assertTrue(progress.contains("Looking for Dana"))
+        assertTrue(dao.allFacts().single().text.contains("Seoul"))
+    }
+
+    @Test
+    fun photosGoWithTheMessageAndTheInputSaysSo() = runBlocking {
+        val repo = repo()
+        val gateway = ScriptedGateway(emptyList(), reply = "That is a business card. Whose is it?")
+        val photo = byteArrayOf(1, 2, 3)
+        Assistant(gateway, AssistantTools(repo), repo, clock = clock).run("", emptyList(), TurnLog(), photos = listOf(photo)) {}
+
+        assertEquals(listOf(java.util.Base64.getEncoder().encodeToString(photo)), gateway.images)
+        assertTrue(gateway.input!!.contains("The user attached a photo to this message."))
+        assertTrue(gateway.input!!.endsWith("The user's message:\n(no text, only the photo)"))
+    }
+
+    @Test
+    fun theFilesToolsLeavePeoplesFolderToThePeopleTools() = runBlocking {
+        val repo = FolderRepo.create(
+            mapOf("people/README.md" to "# People\n", "people/dana-whitfield-1.json" to "{}\n", "ideas/projects.md" to "# Ideas\n"),
+        )
+        val tools = AssistantTools(repo)
+        val log = TurnLog()
+        for ((name, input) in listOf(
+            "read_file" to JSONObject().put("path", "people/dana-whitfield-1.json"),
+            "list_folder" to JSONObject().put("path", "people"),
+            "add_text" to JSONObject().put("path", "people/README.md").put("text", "x").put("change", "x"),
+        )) {
+            val result = tools.execute(name, input, log)
+            assertTrue("$name: ${result.output}", result.isError && result.output.contains("people tools"))
+        }
+        assertTrue(tools.execute("search", JSONObject().put("query", "People"), log).output.startsWith("Nothing found"))
+        assertTrue(log.changes.isEmpty())
     }
 }

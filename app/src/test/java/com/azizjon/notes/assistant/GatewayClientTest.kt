@@ -34,6 +34,10 @@ class GatewayClientTest {
         assertTrue(GatewayClient.failureReason(429, """{"error":{"code":"queue_full"}}""").contains("busy"))
         assertTrue(GatewayClient.failureReason(429).contains("usage limit"))
         assertTrue(GatewayClient.failureReason(502, """{"error":{"code":"agent_max_steps"}}""").contains("too many steps"))
+        assertTrue(GatewayClient.failureReason(504, """{"error":{"code":"tool_result_timeout"}}""").contains("stopped waiting"))
+        assertTrue(GatewayClient.failureReason(404, """{"error":{"code":"unknown_turn"}}""").contains("lost track"))
+        assertTrue(GatewayClient.failureReason(400, """{"error":{"code":"invalid_image"}}""").contains("photos"))
+        assertTrue(GatewayClient.failureReason(413).contains("fewer photos"))
         assertTrue(GatewayClient.failureReason(503).contains("unavailable"))
     }
 
@@ -43,6 +47,25 @@ class GatewayClientTest {
         assertEquals(setOf("system", "input", "tools", "max_steps"), plain.keys().asSequence().toSet())
         val picked = GatewayClient.startBody("s", "i", JSONArray(), 20, model = "claude-opus-5-5", effort = "medium")
         assertEquals(listOf("claude-opus-5-5", "medium"), listOf(picked.getString("model"), picked.getString("effort")))
+    }
+
+    @Test
+    fun photosTravelAsJpegImagesOnlyWhenThereAreAny() {
+        val withPhotos = GatewayClient.startBody("s", "i", JSONArray(), 30, images = listOf("AAAA", "BBBB"))
+        val images = withPhotos.getJSONArray("images")
+        assertEquals(2, images.length())
+        assertEquals("image/jpeg", images.getJSONObject(0).getString("media_type"))
+        assertEquals("BBBB", images.getJSONObject(1).getString("data"))
+        assertTrue(!GatewayClient.startBody("s", "i", JSONArray(), 30).has("images"))
+    }
+
+    @Test
+    fun noTurnEverAsksForTheWeb() {
+        // No web lookups (the user's decision, 2026-11-27): without "web" the gateway gives a turn
+        // no web tools, only the app's own.
+        listOf(emptyList(), listOf("AAAA")).forEach { images ->
+            assertTrue(!GatewayClient.startBody("s", "i", JSONArray(), 30, "claude-opus-5-5", "medium", images).has("web"))
+        }
     }
 
     @Test

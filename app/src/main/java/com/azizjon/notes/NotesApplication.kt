@@ -4,11 +4,22 @@ import android.app.Application
 import com.azizjon.notes.assistant.Assistant
 import com.azizjon.notes.assistant.AssistantChange
 import com.azizjon.notes.assistant.AssistantChoiceStore
+import com.azizjon.notes.assistant.AssistantComposer
+import com.azizjon.notes.assistant.AssistantConsentStore
 import com.azizjon.notes.assistant.AssistantRepo
 import com.azizjon.notes.assistant.AssistantSession
 import com.azizjon.notes.assistant.AssistantTools
 import com.azizjon.notes.assistant.FileChange
 import com.azizjon.notes.assistant.GatewayClient
+import com.azizjon.notes.assistant.PeopleActions
+import com.azizjon.notes.people.ai.AiRequestService
+import com.azizjon.notes.people.ai.PeopleTools
+import com.azizjon.notes.people.ai.PendingAction
+import com.azizjon.notes.people.ai.PhotoPreparer
+import com.azizjon.notes.people.ai.carryOut
+import com.azizjon.notes.people.data.AiFeedbackEntity
+import com.azizjon.notes.people.data.RowChange
+import com.azizjon.notes.people.feedback.installedAppVersion
 import com.azizjon.notes.data.ActiveEditorSessionStore
 import com.azizjon.notes.data.NotebookImageStore
 import com.azizjon.notes.life.Connection
@@ -19,6 +30,7 @@ import com.azizjon.notes.life.NoteFiles
 import com.azizjon.notes.life.SyncWorker
 import com.azizjon.notes.life.TokenStore
 import com.azizjon.notes.people.PeopleModule
+import com.azizjon.notes.people.PeopleStorage
 import com.azizjon.notes.people.checkin.EveningCheckin
 import com.azizjon.notes.reminders.ReminderAlarms
 import com.azizjon.notes.reminders.ReminderNotifications
@@ -44,19 +56,29 @@ class NotesApplication : Application() {
     /** The AI gateway's key, which the user enters in Settings. */
     val gatewayKey: TokenStore by lazy { TokenStore(this, TokenStore.GATEWAY_PREFS_NAME, TokenStore.GATEWAY_KEY_ALIAS) }
 
-    /** People (Network App until 2.5): its records, check-in, copy in the notes repo, PC drafts, and assistant. */
-    val people: PeopleModule by lazy { PeopleModule(this, life) { gatewayKey.read() } }
+    /** People (Network App until 2.5): its records, check-in, copy in the notes repo, and PC drafts. */
+    val people: PeopleModule by lazy { PeopleModule(this, life) }
 
-    /** The "tell me anything" box on Today: the assistant's conversation since the app started. */
+    /** What is being written in the Today box, which shares, the check-in, and PC drafts fill too. */
+    val composer: AssistantComposer by lazy { AssistantComposer(appScope, people.captureDraftStore, PhotoPreparer(this)) }
+
+    /**
+     * The "tell me anything" box on Today: the assistant's conversation since the app started. From
+     * 2.6 it is the one assistant, for the notes and for People (the user's decision of 2026-11-27).
+     */
     val assistant: AssistantSession by lazy {
         val repo = object : AssistantRepo {
             override suspend fun <T> read(block: (NoteFiles) -> T): T = life.readTree(block)
             override suspend fun commitEdit(edit: (read: (String) -> String?) -> FileEdit?): Set<String> = life.commitEdit(edit)
         }
+        val store = people.assistantStore
         val runner = Assistant(
             gateway = GatewayClient(token = { gatewayKey.read() }),
             tools = AssistantTools(repo),
             repo = repo,
+            // Marked before each write rather than after the turn, so a process killed mid-turn
+            // still leaves the save to the notes repo due.
+            people = PeopleTools(store, beforeWrite = { people.saver.markDue() }),
             afterTurn = { changes ->
                 // A new event gets its checklist's steps at once, as the bot added them after each reply.
                 if (changes.none { Reminders.UPCOMING in it.paths }) {
@@ -73,7 +95,27 @@ class NotesApplication : Application() {
                 }
             },
         )
-        AssistantSession(appScope, runner, repo, AssistantChoiceStore(this))
+        AssistantSession(
+            scope = appScope,
+            assistant = runner,
+            repo = repo,
+            choices = AssistantChoiceStore(this),
+            people = object : PeopleActions {
+                override fun changing() = people.saver.markDue()
+                override fun changed() = people.saver.schedule()
+                override suspend fun undo(rows: List<RowChange>) {
+                    store.undo(rows, System.currentTimeMillis())
+                }
+                override suspend fun carryOut(action: PendingAction): String = action.carryOut(store)
+                override suspend fun report(feedback: AiFeedbackEntity) {
+                    people.repository.recordFeedback(feedback)
+                }
+            },
+            consent = AssistantConsentStore(this),
+            // A turn takes tens of seconds; leaving the app meanwhile must not freeze or kill it.
+            holding = { block -> AiRequestService.holdingProcess(this) { block() } },
+            appVersion = { installedAppVersion(this) },
+        )
     }
 
     override fun onCreate() {
@@ -88,6 +130,9 @@ class NotesApplication : Application() {
         deleteSharedPreferences("people_backup_secrets")
         deleteSharedPreferences("people_backup")
         deleteSharedPreferences("people_pc_inbox")
+        // People's own assistant and its permission, which covered its records only, became the one
+        // assistant in 2.6, which asks again.
+        deleteSharedPreferences(PeopleStorage.ASSISTANT_PREFS)
         if (life.isCloned()) SyncWorker.schedulePeriodic(this)
         // Re-creates People's evening check-in if its schedule was ever lost; leaves a live one alone.
         EveningCheckin.schedule(this, people.checkinSettings.state, replace = false)

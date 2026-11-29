@@ -51,9 +51,37 @@ class AssistantChoiceStore(context: Context) {
         effort = AssistantEffort.entries.firstOrNull { it.id == prefs.getString(KEY_EFFORT, null) } ?: AssistantChoice.DEFAULT.effort,
     )
 
-    private companion object {
+    internal companion object {
         const val PREFS = "assistant"
         const val KEY_MODEL = "model"
         const val KEY_EFFORT = "effort"
+    }
+}
+
+/**
+ * Whether the user has let the assistant read their notes and people's records and send what a
+ * message needs to Anthropic through their gateway. Asked once, when the first message goes after
+ * the two assistants became one (Notes 2.6), since People's own permission covered its records only.
+ */
+interface AssistantConsent {
+    val allowed: StateFlow<Boolean>
+
+    fun set(allowed: Boolean)
+}
+
+/** [AssistantConsent], kept in the assistant's preferences. */
+class AssistantConsentStore(context: Context) : AssistantConsent {
+    private val prefs = context.getSharedPreferences(AssistantChoiceStore.PREFS, Context.MODE_PRIVATE)
+
+    private val _allowed = MutableStateFlow(prefs.getBoolean(KEY, false))
+    override val allowed: StateFlow<Boolean> = _allowed.asStateFlow()
+
+    override fun set(allowed: Boolean) {
+        prefs.edit().putBoolean(KEY, allowed).apply()
+        _allowed.value = allowed
+    }
+
+    private companion object {
+        const val KEY = "one_assistant_consent"
     }
 }

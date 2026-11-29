@@ -1,5 +1,6 @@
 package com.azizjon.notes.people.ai
 
+import com.azizjon.notes.assistant.ToolResult
 import com.azizjon.notes.people.checkin.NameKey
 import com.azizjon.notes.people.data.AffiliationEntity
 import com.azizjon.notes.people.data.AssistantStore
@@ -20,11 +21,10 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What the phone sends back for one tool call. */
-data class ToolResult(val output: String, val isError: Boolean)
-
 /**
- * Runs the assistant's tool calls against the database on this phone.
+ * The assistant's people tools: its tool calls against the people database on this phone. The
+ * one assistant in the Today box runs them beside the tools for the notes repo's files
+ * ([com.azizjon.notes.assistant.AssistantTools]), from Notes 2.6.
  *
  * Reads return JSON the model can reason over. Writes land immediately through
  * [AssistantStore.write], which records them for undo, and each adds a readable
@@ -34,14 +34,17 @@ data class ToolResult(val output: String, val isError: Boolean)
  * Anything the phone refuses comes back as an error result the model can read
  * and correct, never as an exception out of [execute].
  */
-class AssistantTools(
+class PeopleTools(
     private val store: AssistantStore,
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
-    /** Runs before every write, so a backup is marked due even if the app dies mid-turn. */
+    /** Runs before every write, so a save to the notes repo is marked due even if the app dies mid-turn. */
     private val beforeWrite: () -> Unit = {},
 ) {
     fun definitions(): JSONArray = AssistantToolSchemas.definitions()
+
+    /** Whether [name] is one of these tools. */
+    fun handles(name: String): Boolean = name in AssistantToolSchemas.NAMES
 
     suspend fun execute(name: String, input: JSONObject, log: AgentTurnLog): ToolResult {
         log.calls += describeCall(name, input)

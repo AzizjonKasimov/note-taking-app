@@ -3,6 +3,8 @@ package com.azizjon.notes.assistant
 import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.life.NoteFiles
 import com.azizjon.notes.life.TextMerge
+import com.azizjon.notes.people.ai.AgentTurnLog
+import com.azizjon.notes.people.life.PeopleFiles
 import com.azizjon.notes.reminders.ReminderPlan
 import com.azizjon.notes.reminders.Reminders
 import org.json.JSONArray
@@ -27,15 +29,20 @@ data class AssistantChange(val summary: String, val files: List<FileChange>) {
 
 data class ToolResult(val output: String, val isError: Boolean = false)
 
-/** What one turn did, collected as its tools run. */
+/**
+ * What one turn did, collected as its tools run: each change to the repo's files, and what the
+ * people tools did ([people]: rows to undo, lines to show, deletes and merges waiting).
+ */
 class TurnLog {
     val changes = mutableListOf<AssistantChange>()
+    val people = AgentTurnLog()
 }
 
 /**
  * The tools the assistant runs on the phone, against the clone: three that look (list a folder,
  * read a file, search) and three that change Markdown files (replace text, add text, create a
- * file). Each change is a commit of its own, so the app can undo it alone.
+ * file). Each change is a commit of its own, so the app can undo it alone. They leave `people/`
+ * alone: the people tools ([com.azizjon.notes.people.ai.PeopleTools]) read People's records.
  */
 class AssistantTools(private val repo: AssistantRepo) {
 
@@ -158,7 +165,7 @@ class AssistantTools(private val repo: AssistantRepo) {
         val folder = folderPath(rawFolder)
         val hits = repo.read { files ->
             val paths = files.listMarkdown()
-                .filter { folder.isEmpty() || it.startsWith("$folder/") }
+                .filter { (folder.isEmpty() || it.startsWith("$folder/")) && !inPeopleFolder(it) }
                 .sorted()
             val out = ArrayList<String>()
             paths.filter { it.contains(query, ignoreCase = true) }.forEach { out += "$it (its name)" }
@@ -288,17 +295,28 @@ class AssistantTools(private val repo: AssistantRepo) {
         private const val CHANGE_HELP = "What this change does, in a few words and the past tense, for the list under your reply " +
             "and the commit, such as \"Added a reminder to call Adam on Fri 28 Nov\"."
 
+        /**
+         * What the file tools say about `people/`: the People tab writes it from its records, so the
+         * people tools, which read those records themselves, are the way in (from Notes 2.6).
+         */
+        const val PEOPLE_FOLDER = "people/ is the People tab's copy of the people records, which the app writes. " +
+            "Never read or change it with the file tools: use the people tools (find_people, get_person, list_people)."
+
+        fun inPeopleFolder(path: String): Boolean = path == PeopleFiles.FOLDER || path.startsWith("${PeopleFiles.FOLDER}/")
+
         /** A folder path as the tools take it: relative, with "" for the top. */
         fun folderPath(raw: String): String {
             val path = raw.trim().removePrefix("./").trim('/')
             if (path.isEmpty()) return ""
             require(NoteFiles.isSafePath(path) && path.split('/').none { it.startsWith(".") }) { "\"$raw\" is not a folder of the repository." }
+            require(!inPeopleFolder(path)) { PEOPLE_FOLDER }
             return path
         }
 
         fun filePath(raw: String): String {
             val path = raw.trim().removePrefix("./").removePrefix("/")
             require(NoteFiles.isSafePath(path) && path.split('/').none { it.startsWith(".") }) { "\"$raw\" is not a file of the repository." }
+            require(!inPeopleFolder(path)) { PEOPLE_FOLDER }
             return path
         }
 

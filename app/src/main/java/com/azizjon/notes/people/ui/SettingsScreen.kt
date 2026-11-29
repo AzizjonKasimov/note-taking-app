@@ -31,8 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.azizjon.notes.BuildConfig
-import com.azizjon.notes.people.ai.GatewaySettingsState
 import com.azizjon.notes.people.feedback.AiFeedbackLabel
+import com.azizjon.notes.people.life.SaveUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,12 +41,10 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun SettingsScreen(
     saveState: SaveUiState,
-    gatewaySettingsState: GatewaySettingsState,
     feedbackState: FeedbackUiState,
     peopleCount: Int,
     movedFromNetworkApp: Int?,
     onOpenAppSettings: () -> Unit,
-    onRevokeAssistantConsent: () -> Unit,
     onSaveNow: () -> Unit,
     onSaveRemovingPeople: () -> Unit,
     onLoadFromLife: () -> Unit,
@@ -63,34 +61,20 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                "The assistant reads the records it needs to answer or to file what you tell it, never contact values. What it saves can be undone from its reply; deleting and merging wait for your confirmation. Manual editing and local search remain available offline.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (gatewaySettingsState.tokenSaved) "AI key saved" else "AI key needed",
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (gatewaySettingsState.tokenSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                    Text(
-                        "It uses the same AI key as the \"tell me anything\" box, from Settings → Assistant.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = onOpenAppSettings) { Text("Open Settings") }
-                    HorizontalDivider()
-                    Text(
-                        if (gatewaySettingsState.assistantConsent) "The assistant may read your people" else "The assistant has not been allowed to read your people yet",
+                        "Tell the box at the bottom of Today about anyone, or ask it about your network: it is one assistant " +
+                            "for your notes and your people. It reads the records a message needs, never contact values. " +
+                            "What it saves can be undone from its reply; deleting and merging wait for your confirmation.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "It reads only what a request needs, through the gateway to Anthropic. It never searches the web. Contact values never leave this phone.",
+                        "Its AI key and its permission to read are in Settings → Assistant. Editing people here and " +
+                            "searching them works offline.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    if (gatewaySettingsState.assistantConsent) {
-                        TextButton(onClick = onRevokeAssistantConsent) { Text("Revoke permission") }
-                    }
+                    TextButton(onClick = onOpenAppSettings) { Text("Open Settings") }
                 }
             }
 
@@ -113,14 +97,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             Text("Drafts from your PC", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Claude sessions on your PC can leave a message for the assistant in the people folder's drafts. It waits above the message box on the Assistant tab, and nothing reaches the assistant until you tap Send.",
+                "Claude sessions on your PC can leave a message for the assistant in the people folder's drafts. It waits above the box on Today, and nothing reaches the assistant until you tap Send.",
                 style = MaterialTheme.typography.bodyMedium,
             )
 
             Spacer(Modifier.height(8.dp))
             Text("Assistant feedback", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Report a wrong answer from the Assistant tab and it is stored here with a copy of the message and the response. Reports are saved with your people in the notes repo (people/reports.json). Delete one once its fault has been fixed.",
+                "Report a wrong answer with Report under the assistant's reply on Today, and it is stored here with a copy of the message and the response. Reports are saved with your people in the notes repo (people/reports.json). Delete one once its fault has been fixed.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             FeedbackCard(

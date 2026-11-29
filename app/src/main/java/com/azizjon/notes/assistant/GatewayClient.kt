@@ -28,8 +28,20 @@ sealed interface AgentEvent {
 interface AgentGateway {
     val configured: Boolean
 
-    /** [model] and [effort] are the gateway's ids; null leaves the gateway's or the model's default. */
-    suspend fun start(system: String, input: String, tools: JSONArray, maxSteps: Int, model: String?, effort: String?): AgentEvent
+    /**
+     * [model] and [effort] are the gateway's ids; null leaves the gateway's or the model's default.
+     * [images] are base64 JPEGs the user attached, read with the message. A turn never asks for the
+     * web (the user's decision of 2026-11-27), so the gateway gives it only the app's own tools.
+     */
+    suspend fun start(
+        system: String,
+        input: String,
+        tools: JSONArray,
+        maxSteps: Int,
+        model: String?,
+        effort: String?,
+        images: List<String> = emptyList(),
+    ): AgentEvent
 
     suspend fun submit(turnId: String, callId: String, output: String, isError: Boolean): AgentEvent
 
@@ -56,7 +68,8 @@ class GatewayClient(
         maxSteps: Int,
         model: String?,
         effort: String?,
-    ): AgentEvent = parseEvent(post("$baseUrl/v1/agent/turns", startBody(system, input, tools, maxSteps, model, effort)))
+        images: List<String>,
+    ): AgentEvent = parseEvent(post("$baseUrl/v1/agent/turns", startBody(system, input, tools, maxSteps, model, effort, images)))
 
     override suspend fun submit(turnId: String, callId: String, output: String, isError: Boolean): AgentEvent =
         parseEvent(
@@ -126,9 +139,15 @@ class GatewayClient(
             maxSteps: Int,
             model: String? = null,
             effort: String? = null,
+            images: List<String> = emptyList(),
         ): JSONObject = JSONObject().put("system", system).put("input", input).put("tools", tools).put("max_steps", maxSteps)
             .apply { model?.let { put("model", it) } }
             .apply { effort?.let { put("effort", it) } }
+            .apply {
+                if (images.isNotEmpty()) {
+                    put("images", JSONArray(images.map { JSONObject().put("media_type", "image/jpeg").put("data", it) }))
+                }
+            }
 
         fun parseEvent(body: String): AgentEvent {
             val json = runCatching { JSONObject(body) }.getOrElse { throw GatewayException(UNREADABLE, it) }
@@ -164,7 +183,8 @@ class GatewayClient(
             body.contains("agent_unavailable", ignoreCase = true) -> "The gateway cannot run the assistant right now."
             body.contains("unknown_turn", ignoreCase = true) -> "The assistant lost track of this request. Try again."
             body.contains("model_not_allowed", ignoreCase = true) -> "The gateway does not let this app use that model. Pick another."
-            status == 413 -> "That message is too long to send."
+            body.contains("invalid_image", ignoreCase = true) -> "The gateway could not read one of the photos. Try a different one."
+            status == 413 -> "That message is too large to send. Try fewer photos or a shorter message."
             status == 422 -> "The assistant declined this request. Try other words."
             status == 400 -> "The gateway turned the request down. Update the app."
             status == 409 -> "The request was stopped before it finished."

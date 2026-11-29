@@ -17,6 +17,14 @@ object AssistantToolSchemas {
     /** Tools whose effect waits for the user to confirm it on a card. */
     val CONFIRMATION_TOOLS = setOf("delete_person", "delete_note", "delete_record", "merge_people")
 
+    /** Tools that change records at once, each recorded for undo. */
+    val WRITE_TOOLS = setOf(
+        "create_person", "update_person", "add_note", "edit_note", "add_record", "update_record", "change_record_kind", "move_note",
+    )
+
+    /** Every people tool, which the one assistant tells apart from the tools for the notes repo's files. */
+    val NAMES: Set<String> = READ_TOOLS + WRITE_TOOLS + CONFIRMATION_TOOLS
+
     fun definitions(): JSONArray = JSONArray(JSON)
 
     private const val JSON = """

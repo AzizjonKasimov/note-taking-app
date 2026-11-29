@@ -1,6 +1,12 @@
 package com.azizjon.notes.assistant
 
 import com.azizjon.notes.life.FileEdit
+import com.azizjon.notes.people.ai.PeopleTools
+import com.azizjon.notes.people.data.AffiliationEntity
+import com.azizjon.notes.people.data.CapabilityEntity
+import com.azizjon.notes.people.data.MemoryNetworkDao
+import com.azizjon.notes.people.data.PersonEntity
+import com.azizjon.notes.people.data.memoryPeople
 import com.azizjon.notes.reminders.ReminderPlan
 import com.azizjon.notes.reminders.Reminders
 import java.io.ByteArrayOutputStream
@@ -18,10 +24,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * The assistant against the real AI gateway, on a throwaway copy of a repository: each message's
- * reply, time, and changes as diffs, so its rules can be tried without a phone. The source repo's
- * uncommitted `ASSISTANT.md` and `reminders/README.md` go into the copy, since rule edits are what
- * this is for. Nothing reaches the source repo or GitHub. Run it through bwenv, which gives it the
+ * The one assistant (Notes 2.6) against the real AI gateway, on a throwaway copy of a repository
+ * and made-up people in memory: each message's reply, time, changes to files as diffs, and what it
+ * saved on people, so its rules can be tried without a phone. The source repo's uncommitted
+ * `ASSISTANT.md` and `reminders/README.md` go into the copy, since rule edits are what this is for.
+ * Nothing reaches the source repo, GitHub, or a phone. Use a made-up repo with life's rules, never
+ * a copy of life, whose files would go to the gateway. Run it through bwenv, which gives it the
  * gateway key from Bitwarden:
  *
  *     bwenv .\gradlew.bat testDebugUnitTest --rerun --tests *AssistantLiveTest -Passistant.live=E:\path\to\repo
@@ -41,12 +49,15 @@ class AssistantLiveTest {
         val token = System.getenv("GATEWAY_TOKEN")
         check(!token.isNullOrBlank()) { "Run this through bwenv, so that GATEWAY_TOKEN comes from Bitwarden." }
         val repo = copyOf(File(source!!))
+        val (store, dao) = memoryPeople()
+        seed(dao)
         val messages = System.getProperty("assistant.messages")?.let { path -> File(path).readLines().filter { it.isNotBlank() } }
             ?: DEFAULT_MESSAGES
         val assistant = Assistant(
             gateway = GatewayClient(token = { token }),
             tools = AssistantTools(repo),
             repo = repo,
+            people = PeopleTools(store),
             afterTurn = { changes -> expand(repo, changes) },
             clock = ZonedDateTime::now,
         )
@@ -62,7 +73,8 @@ class AssistantLiveTest {
         for (message in messages) {
             val started = System.nanoTime()
             val steps = mutableListOf<String>()
-            val outcome = assistant.run(message, earlier.takeLast(AssistantSession.MAX_EARLIER), TurnLog(), choice) { progress ->
+            val log = TurnLog()
+            val outcome = assistant.run(message, earlier.takeLast(AssistantSession.MAX_EARLIER), log, choice) { progress ->
                 if (progress != Assistant.THINKING) steps += progress
             }
             val seconds = (System.nanoTime() - started) / 1e9
@@ -75,9 +87,33 @@ class AssistantLiveTest {
                 println("  Change: ${change.summary}")
                 change.files.forEach { f -> println(diff(f).prependIndent("      ")) }
             }
-            earlier += AssistantPrompt.Earlier(message, outcome.reply, outcome.changes.map { it.summary })
+            log.people.saved.forEach { println("  People: $it") }
+            log.people.pending.forEach { println("  Waiting for the user: ${it.description}") }
+            earlier += AssistantPrompt.Earlier(message, outcome.reply, outcome.changes.map { it.summary }, log.people.memory.toList())
         }
         println("\n${messages.size} messages in %.0f s; the copy is at ${repo.root}".format(total))
+        println("\nPeople at the end:")
+        val end = store.snapshot()
+        end.people.forEach { person ->
+            println("- ${person.name}" + if (person.otherNames.isEmpty()) "" else " (also ${person.otherNames.joinToString()})")
+            end.affiliations.filter { it.personId == person.id }.forEach { println("    ${if (it.isEducation) "studied" else "works"}: ${it.label}") }
+            end.needs.filter { it.personId == person.id }.forEach { println("    needs: ${it.text}") }
+            end.capabilities.filter { it.personId == person.id }.forEach { println("    can: ${it.text}") }
+            end.facts.filter { it.personId == person.id }.forEach { println("    fact: ${it.text}") }
+            end.interactions.filter { it.personId == person.id }.forEach { println("    note: ${it.note}") }
+        }
+    }
+
+    /** Made-up people, with ordinary-looking names: placeholder-looking ones make the model hesitate. */
+    private suspend fun seed(dao: MemoryNetworkDao) {
+        val now = System.currentTimeMillis()
+        val dana = dao.insertPerson(PersonEntity(name = "Dana Whitfield", location = "Berlin", createdAt = now, updatedAt = now))
+        dao.insertCapability(CapabilityEntity(personId = dana, text = "Knows seed investors in Berlin.", lastConfirmedAt = now, createdAt = now))
+        dao.insertPerson(PersonEntity(name = "Priya Raman", createdAt = now, updatedAt = now))
+        val jordan = dao.insertPerson(PersonEntity(name = "Jordan Kim", createdAt = now, updatedAt = now))
+        dao.insertAffiliation(
+            AffiliationEntity(personId = jordan, organization = "Quanta Health", role = "Data scientist", lastConfirmedAt = now, createdAt = now),
+        )
     }
 
     private fun copyOf(source: File): FolderRepo {
@@ -126,11 +162,22 @@ class AssistantLiveTest {
     }
 
     private companion object {
+        /**
+         * The notes box's messages, People's live checks (a capture of work, study, and neither; two
+         * people at once; a question that changes nothing; a check-in name; a delete that only
+         * waits), and messages that need both.
+         */
         val DEFAULT_MESSAGES = listOf(
             "Remind me to call the bank on Monday about my new card",
             "Actually make it Tuesday",
             "Idea: an app that tells me which bus to take when it rains",
-            "The bakery by the station closes at 6 on weekdays",
+            "I met Marta Okafor today. She is a product designer at Brightline Studio, studied Spanish at Cedar Hill " +
+                "Language Institute last year, and volunteers at Harbor Animal Shelter on weekends.",
+            "Dana Whitfield and Priya Raman both joined Lumen Labs as advisors.",
+            "Who could introduce me to seed investors?",
+            "\"Jordan (Quanta Health)\" (saved in my phone): we talked about climate-tech founders again.",
+            "Priya needs a bookkeeper for her startup. Remind me on Friday to send her the name of mine.",
+            "Please delete Priya Raman from my network.",
             "What do I have this Saturday?",
         )
     }

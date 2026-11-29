@@ -89,7 +89,7 @@ fun PeopleScreen(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text("Search your network") },
-                supportingText = { Text("Local matching only. Ask the assistant for evidence-backed suggestions.") },
+                supportingText = { Text("Local matching only. Ask the assistant on Today for evidence-backed suggestions.") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
             LazyColumn(
@@ -100,7 +100,7 @@ fun PeopleScreen(
                 if (query.isNotBlank()) {
                     if (matches.isEmpty()) {
                         item("no-matches") {
-                            Text("No local matches. Try different words, or ask the assistant.")
+                            Text("No local matches. Try different words, or ask the assistant on Today.")
                         }
                     }
                     items(matches, key = { "match-${it.person.id}" }) { result ->
@@ -133,7 +133,7 @@ fun PeopleScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Text("Describe someone on the Assistant tab, or use + to add them manually.")
+                                Text("Tell the box on Today about someone, or use + to add them yourself.")
                             }
                         }
                     }

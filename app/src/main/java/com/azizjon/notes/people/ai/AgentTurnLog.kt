@@ -1,6 +1,7 @@
 package com.azizjon.notes.people.ai
 
 import com.azizjon.notes.people.checkin.NameKey
+import com.azizjon.notes.people.data.AssistantStore
 import com.azizjon.notes.people.data.RecordRef
 import com.azizjon.notes.people.data.RowChange
 
@@ -60,7 +61,16 @@ sealed interface PendingAction {
     }
 }
 
-enum class ActionState { PENDING, DONE, KEPT, FAILED }
+/** Carries out a delete or merge the user confirmed on its card, and says what it did. */
+suspend fun PendingAction.carryOut(store: AssistantStore, now: Long = System.currentTimeMillis()): String = when (this) {
+    is PendingAction.DeletePerson -> "Deleted ${store.deletePerson(personId)}."
+    is PendingAction.DeleteNote -> store.deleteNote(noteId).let { "Deleted the note." }
+    is PendingAction.DeleteRecord -> store.deleteRecord(ref).let { "Deleted." }
+    is PendingAction.MergePeople -> store.mergePeople(keepId, mergeId, now).let { "Merged ${it.mergedName} into ${it.keptName}." }
+}
+
+/** A waiting delete or merge: still [PENDING], being carried out ([WORKING]), or answered. */
+enum class ActionState { PENDING, WORKING, DONE, KEPT, FAILED }
 
 data class PendingItem(
     val action: PendingAction,

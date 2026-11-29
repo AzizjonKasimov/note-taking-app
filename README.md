@@ -21,10 +21,10 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
 - Today and reminders: the app opens on what is due from the repo's reminder list
   (`reminders/upcoming.md`), and reminds you at 8:00 and at 20:00 the evening before an event
   (see below)
-- Tell me anything: a box on Today where you type or say anything, and an AI assistant files it in
-  your repo, each change with Undo (see below)
-- People (Network App until 2.5): a memory of the people you know, with its own assistant and
-  check-in, saved in your notes repo as one file per person, without contact details (see below and
+- Tell me anything: a box on Today where you type, say, or photograph anything, and one AI assistant
+  files it in your repo or on the people it is about, each change with Undo (see below)
+- People (Network App until 2.5): a memory of the people you know, with a check-in, saved in your
+  notes repo as one file per person, without contact details (see below and
   [PRIVACY.md](PRIVACY.md))
 
 ## Tech stack
@@ -36,7 +36,7 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
 | Architecture | MVVM (`NotesViewModel`), manual DI in `NotesApplication` |
 | Notes | A git clone of your repo, through JGit 5.13 (the last line that runs on Android 8); WorkManager for background syncs |
 | Old notes | Room (`notes.db`), read once to move notes from the app's earlier local list into the repo |
-| People | Room (`people.db`), copied into the notes repo as JSON files; androidx.security-crypto for the assistant's unsent message |
+| People | Room (`people.db`), copied into the notes repo as JSON files; androidx.security-crypto for the assistant box's unsent message |
 | Navigation | navigation-compose |
 | Speech to text | sherpa-onnx 2.0.3 (ONNX Runtime) with NVIDIA Parakeet TDT 0.6B v2 int8 and Silero VAD |
 | Build | Gradle (wrapper), AGP 8.13, version catalog |
@@ -48,11 +48,11 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
 app/src/main/java/com/azizjon/notes/
   MainActivity.kt            # Compose entry point
   NotesApplication.kt        # owns the repository, voice, and assistant services
-  assistant/                 # "Tell me anything": the gateway client, the file tools, undo
+  assistant/                 # "Tell me anything": the one assistant, its gateway client, file tools, undo, and box
   life/                      # The notes repo: clone, files, sync, three-way merge, token store
   reminders/                 # The reminder list: its rules, changes from Today, alarms, notifications
   data/                      # The old Room list (read once), editor session, private marker images
-  people/                    # People (Network App until 2.5): records, assistant, check-in, files in the repo, the move
+  people/                    # People (Network App until 2.5): records, the assistant's people tools, check-in, files in the repo, the move
   ui/                        # Screens, marker picker/cropper, navigation, and theme
   voice/                     # Voice notes: recording, the speech model, speech to text
 app/src/sharedTest/          # The clash harness, run on the PC and on a device
@@ -181,21 +181,35 @@ after day, when given that tool's output (`-Preminders.parity=<folder>`).
 ## Tell me anything
 
 At the bottom of Today is a box: type or say anything ("remind me to call the bank on Monday", "idea:
-an app that knows which bus to take when it rains"), and an AI assistant puts it where it belongs in
-your repo: a dated to-do into the reminder list, an idea with your ideas, a fact into its topic's
-file, and whatever it cannot place into the `inbox/` folder. Ask it a question and it answers from
-your files. Speaking fills the box, so you can fix a misheard word before you send.
+an app that knows which bus to take when it rains", "I met Jane at the meetup, she is hiring Android
+developers"), and one AI assistant puts it where it belongs: a dated to-do into the reminder list,
+an idea with your ideas, a fact into its topic's file, what you learn about a person on that person
+in [People](#people), and whatever it cannot place into the `inbox/` folder. One message can do
+several of these at once. Ask it a question and it answers from your files and your people ("what
+do the people coming on Saturday need?"). Speaking fills the box, so you can fix a misheard word
+before you send. Up to three photos can go with a message, such as a business card or a screenshot
+of someone's profile.
 
 The assistant is Claude, reached through your own [AI gateway](#the-ai-gateway): Claude plans there,
-and every tool runs here on the phone, against your clone: list a folder, read a file, search, and
-change a Markdown file (replace text, add text, or create a file). Each change is a commit of its
-own, listed under the reply with **Undo**, which takes it back while keeping later edits to other
-lines. It never deletes or moves a file, never touches a file holding both versions of a clash, and
-an edit that would leave lines the reminder list cannot read is turned down so it can try again.
+and every tool runs here on the phone. Six work on your clone: list a folder, read a file, search,
+and change a Markdown file (replace text, add text, or create a file). Each such change is a commit
+of its own, listed under the reply with **Undo**, which takes it back while keeping later edits to
+other lines. It never deletes or moves a file, never touches a file holding both versions of a
+clash, never reads or changes People's `people/` folder, and an edit that would leave lines the
+reminder list cannot read is turned down so it can try again. Seventeen work on People's records
+(find people, read one, add a note with the records it supports, and so on); what one reply saves
+there is listed under it with one **Undo** for all of it, since a fact about a person often touches
+several records, and deleting or merging people waits on a card for your tap. Under each reply,
+**Report a problem** keeps a copy of the exchange with your people, for fixing the rules later.
+
+Before the first message the box asks once to let the assistant read your notes and people (Settings
+→ Assistant can take that back). Drafts that Claude sessions on your PC queue for it wait above the
+box, to be sent, edited, or discarded, and text or photos shared from another app land in the box
+unsent.
 
 Where things go is up to your repo, not the app: the assistant reads `ASSISTANT.md` at the repo's
 top with every message, and the reminder list's rules from `reminders/README.md`. The app's own
-instructions are general (`assistant/AssistantPrompt.kt`).
+instructions are general, with People's rules for its records (`assistant/AssistantPrompt.kt`).
 
 ### The AI gateway
 
@@ -203,16 +217,17 @@ Settings → Assistant takes the key to a self-hosted gateway that runs Claude a
 /v1/agent/turns`): an app sends its own tools, the gateway's Claude calls them one at a time, and
 the app runs each one and posts the result back. The key is entered by you, never built into the
 app, since releases are public, and kept sealed with the Android Keystore like the GitHub token.
-`AssistantLiveTest` tries the assistant against a real gateway on a throwaway copy of a repo
-(`-Passistant.live=<repo>`, with `GATEWAY_TOKEN` in its environment), printing each reply, its time,
-and its changes as diffs.
+`AssistantLiveTest` tries the assistant against a real gateway on a throwaway copy of a repo and
+made-up people in memory (`-Passistant.live=<repo>`, with `GATEWAY_TOKEN` in its environment),
+printing each reply, its time, its changes as diffs, and what it saved on people.
 
 ## People
 
 The People tab is what Network App was until 2.5: a private memory of the people you know. For each
 person it keeps their names, work and study, dated notes of what you talked about, what they need,
-and what they can offer. It has its own assistant, a check-in, a board of open needs, and its own
-settings. What it keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
+and what they can offer. It has a check-in, a board of open needs, and its own settings; you tell
+the assistant on Today about people, and its replies link to the people they changed. What People
+keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
 
 - **Saved in your notes repo.** People live in their own database on the phone (`people.db`), which
   is what counts. A few seconds after each change, People writes a copy into the repo's `people/`
@@ -224,17 +239,17 @@ settings. What it keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md)
   People is refused, and one that would remove the files of more than five people at once waits for
   you to confirm it in People's settings. A debug build writes the folder only when you switch that
   on in its People settings, so a test build never replaces your people's files.
-- **The assistant.** Tell it about someone, or ask who could help with something. It reads only the
-  records a request needs, through the same [AI gateway](#the-ai-gateway) and key as "tell me
-  anything", and never searches the web. What it saves has Undo; deleting and merging wait for your
-  tap.
+- **The assistant.** People's own assistant became the one on Today in 2.6 ([Tell me
+  anything](#tell-me-anything)): tell it about someone, or ask who could help with something. It
+  reads only the records a request needs and never searches the web.
 - **Check-in.** It asks about people your phone or chat apps show but your list does not have, and
-  about details that may be old. Each source is off until you turn it on.
+  about details that may be old. Each source is off until you turn it on. **Add** and **Add a note**
+  start a message in the box on Today.
 - **On your PC.** `scripts/network-lookup.ps1` prints one person, or the people whose records hold
   some words, from the `people/` folder of your repo's clone on the PC, so a session never needs to
   read the whole folder. `scripts/queue-draft.ps1` puts a draft in `people/drafts/` on GitHub; after
-  the next sync it waits above People's message box until you tap Send, Edit, or Discard, and the
-  phone then deletes the file. Until the move, both use Network App's encrypted backup and inbox.
+  the next sync it waits above the box on Today until you tap Send, Edit, or Discard, and the phone
+  then deletes the file.
 
 ### Moving from Network App
 
@@ -242,10 +257,10 @@ Once, in this order:
 
 1. Update Notes to 2.5 and Network App to 0.21 or later.
 2. In Network App, send or discard any drafts from your PC still waiting on its Assistant tab, then
-   tap **Move to Notes**. It saves one last backup if backups are set up, and gives everything to
-   Notes on the phone, app to app: every person and record, the reports, and the check-in's answers
-   (each app first checks the other's signing key). Notes takes them only while its People is empty,
-   and saves the `people/` folder at once. Network App then saves nothing more.
+   tap **Move to Notes**. It gives everything to Notes on the phone, app to app: every person and
+   record, the reports, and the check-in's answers (each app first checks the other's signing key).
+   Notes takes them only while its People is empty, and saves the `people/` folder at once. Network
+   App then saves nothing more.
 3. In Notes, turn on the check-in's sources again.
 
 ## Deletion and recovery

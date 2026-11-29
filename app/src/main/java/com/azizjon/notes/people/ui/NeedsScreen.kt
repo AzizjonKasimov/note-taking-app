@@ -174,7 +174,7 @@ private fun EmptyNeeds(stage: NeedStage, nothingRecorded: Boolean) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("No needs recorded yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("When someone mentions a problem or a goal, tell the assistant, or add it under Needs / goals on their page.")
+                Text("When someone mentions a problem or a goal, tell the assistant on Today, or add it under Needs / goals on their page.")
             }
         }
         return

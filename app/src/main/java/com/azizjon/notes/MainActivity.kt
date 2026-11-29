@@ -30,7 +30,7 @@ import com.azizjon.notes.ui.theme.AppThemeMode
 import com.azizjon.notes.ui.theme.NotesTheme
 
 class MainActivity : ComponentActivity() {
-    /** People's screens, kept by the activity so the assistant's conversation outlasts a switch of tab. */
+    /** People's screens, kept by the activity so their state outlasts a switch of tab. */
     private val people: NetworkViewModel by viewModels()
 
     override fun onStart() {
@@ -38,8 +38,8 @@ class MainActivity : ComponentActivity() {
         val app = application as NotesApplication
         app.life.onForeground()
         app.reminders.onAppOpened()
-        // Coming back from the PC is when its drafts for People are waiting.
-        people.checkInbox()
+        // Coming back from the PC is when its drafts for the assistant are waiting.
+        app.people.drafts.refresh()
         // Network App's "Move to Notes" hands its people over in a screen of its own.
         people.refreshAfterMove()
     }
@@ -100,24 +100,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Photos and text shared from other apps go to the people assistant; the check-in opens its section. */
+    /**
+     * Photos and text shared from other apps go into the assistant's box on Today, unsent; the
+     * evening check-in opens People's check-in or that box.
+     */
     private fun handlePeopleIntent(intent: Intent?) {
         intent ?: return
+        val composer = (application as NotesApplication).composer
         when (intent.action) {
-            Intent.ACTION_SEND -> people.receiveShare(
+            Intent.ACTION_SEND -> composer.receiveShare(
                 text = intent.getStringExtra(Intent.EXTRA_TEXT),
                 photos = listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
                     .takeIf { intent.type?.startsWith("image/") == true }
                     .orEmpty(),
             )
-            Intent.ACTION_SEND_MULTIPLE -> people.receiveShare(
+            Intent.ACTION_SEND_MULTIPLE -> composer.receiveShare(
                 text = intent.getStringExtra(Intent.EXTRA_TEXT),
                 photos = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(),
             )
         }
         when (intent.getStringExtra(EveningCheckin.EXTRA_OPEN)) {
             EveningCheckin.OPEN_CHECKIN -> people.openSection(AppSection.CHECKIN)
-            EveningCheckin.OPEN_ASSISTANT -> people.openSection(AppSection.CHAT)
+            EveningCheckin.OPEN_ASSISTANT -> composer.openToType()
         }
     }
 }

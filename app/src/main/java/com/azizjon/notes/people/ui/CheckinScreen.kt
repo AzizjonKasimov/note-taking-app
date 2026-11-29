@@ -421,7 +421,7 @@ private fun SourceRow(title: String, detail: String, checked: Boolean, onChecked
 private fun EmptyCheckin(nothingOn: Boolean) {
     Text(
         if (nothingOn) {
-            "Nothing to check yet. Turn on a reminder above, or tell the assistant about someone you met."
+            "Nothing to check yet. Turn on a reminder above, or tell the assistant on Today about someone you met."
         } else {
             "All caught up. New people and anything that may have changed will show up here."
         },

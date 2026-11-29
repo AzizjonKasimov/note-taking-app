@@ -221,15 +221,28 @@ class ChangeRecorder internal constructor(private val dao: NetworkDao) {
     }
 }
 
+/** Runs a block of database work as one transaction: all of it lands, or none. */
+interface PeopleTransactions {
+    suspend fun <R> run(block: suspend () -> R): R
+}
+
 /**
  * The data operations behind the assistant's tools.
  *
  * Writes the assistant makes on its own go through [write], which records them
  * so a reply can be undone. Deleting and merging are separate methods, because
  * those only ever run after the user confirms them on a card.
+ *
+ * The app passes its Room database; tests on the PC pass an in-memory [NetworkDao]
+ * with transactions of their own.
  */
-class AssistantStore(private val database: NetworkDatabase) {
-    private val dao = database.networkDao()
+class AssistantStore(private val dao: NetworkDao, private val transactions: PeopleTransactions) {
+    constructor(database: NetworkDatabase) : this(
+        database.networkDao(),
+        object : PeopleTransactions {
+            override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction(block)
+        },
+    )
 
     suspend fun snapshot(): NetworkSnapshot = NetworkSnapshot(
         people = dao.allPeople(),
@@ -248,7 +261,7 @@ class AssistantStore(private val database: NetworkDatabase) {
     suspend fun fact(id: Long): FactEntity? = dao.fact(id)
 
     /** Runs [block] in one transaction and returns every row it changed. */
-    suspend fun <T> write(block: suspend (ChangeRecorder) -> T): Recorded<T> = database.withTransaction {
+    suspend fun <T> write(block: suspend (ChangeRecorder) -> T): Recorded<T> = transactions.run {
         val recorder = ChangeRecorder(dao)
         val value = block(recorder)
         Recorded(value, recorder.changes)
@@ -262,7 +275,7 @@ class AssistantStore(private val database: NetworkDatabase) {
      * changes created that has since gained notes or records of its own, which
      * removing it would take along.
      */
-    suspend fun undo(changes: List<RowChange>, now: Long): Int = database.withTransaction {
+    suspend fun undo(changes: List<RowChange>, now: Long): Int = transactions.run {
         val first = LinkedHashMap<String, RowImage?>()
         val last = LinkedHashMap<String, RowImage?>()
         changes.forEach { change ->
@@ -311,7 +324,7 @@ class AssistantStore(private val database: NetworkDatabase) {
 
     suspend fun deleteNote(noteId: Long) {
         val note = dao.interaction(noteId) ?: throw IllegalArgumentException("That note no longer exists")
-        database.withTransaction {
+        transactions.run {
             dao.deleteInteraction(note.id)
             dao.touchPerson(note.personId, System.currentTimeMillis())
         }
@@ -324,7 +337,7 @@ class AssistantStore(private val database: NetworkDatabase) {
             RecordKind.CAPABILITY -> dao.capability(ref.id)?.personId
             RecordKind.FACT -> dao.fact(ref.id)?.personId
         } ?: throw IllegalArgumentException("That record no longer exists")
-        database.withTransaction {
+        transactions.run {
             when (ref.kind) {
                 RecordKind.POSITION, RecordKind.EDUCATION -> dao.deleteAffiliation(ref.id)
                 RecordKind.NEED -> dao.deleteNeed(ref.id)
