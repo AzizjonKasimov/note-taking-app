@@ -182,6 +182,7 @@ try {
     }
     [ordered]@{ format = 'notes-people-reports'; version = 1; reports = @($payload.feedback) } | ConvertTo-Json -Depth 6 |
         Set-Content -LiteralPath (Join-Path $folderPath 'reports.json') -Encoding utf8NoBOM
+    Check 'looks in life\people beside the checkout by default' ((Get-LifePeopleFolder) -eq [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), 'life', 'people'))
     Check 'sees that the folder holds people' (Test-LifePeople -Folder $folderPath)
     $script:decrypted = Get-PeopleFromLife -Folder $folderPath
     Check 'reads every person from the files' (@($decrypted.people).Count -eq 9)

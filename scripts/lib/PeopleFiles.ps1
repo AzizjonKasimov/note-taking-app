@@ -4,8 +4,13 @@
 # Dot-source it. The files are plain text: nothing here asks for a passphrase.
 
 function Get-LifePeopleFolder {
-    <# life\people beside this checkout: E:\PersonalProjects\note_taking_app\scripts -> E:\PersonalProjects\life\people. #>
-    $projects = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    <#
+    life\people beside this checkout. $PSScriptRoot is this file's folder, scripts\lib, so the
+    projects folder is three up: E:\PersonalProjects\note_taking_app\scripts\lib ->
+    E:\PersonalProjects\life\people (two up, as until 2026-11-29, found nothing and fell back to
+    Network App's backup).
+    #>
+    $projects = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
     [IO.Path]::Combine($projects, 'life', 'people')
 }
 
