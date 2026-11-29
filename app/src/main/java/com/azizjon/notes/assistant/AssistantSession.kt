@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * What the people records add to the assistant's conversation. The app's is People's database and
- * its copy in the notes repo; tests pass their own.
+ * What the people records add to the assistant's conversation. The app's is People's records, kept
+ * in their files in the notes repo; tests pass their own.
  */
 interface PeopleActions {
     /** Before the assistant changes People: a save of the people folder is due from then, even if the app dies. */

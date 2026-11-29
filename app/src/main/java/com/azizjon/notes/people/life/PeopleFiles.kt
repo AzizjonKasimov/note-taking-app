@@ -15,9 +15,9 @@ import org.json.JSONObject
 /**
  * People's records as files in the notes repo (life): one JSON file per person in `people/`, named
  * after them, and the reported answers in `people/reports.json` (the user's decision of 2026-11-28,
- * in place of Network App's encrypted backup). From Notes 2.7 they are People's master copy (the
- * user's decision of 2026-11-29): the phone writes them a few seconds after each change, agents on
- * the PC may change them too, and the phone takes their changes in after each sync ([PeopleInLife],
+ * in place of Network App's encrypted backup). From Notes 2.8 they are the only place People keeps
+ * its records (the user's decisions of 2026-11-29): the phone writes a person's file with each
+ * change, agents on the PC may change them too, and each sync brings their changes in ([PeopleStore],
  * [PeopleMerge]). They hold everything, contact values too (also the user's choice that day: the
  * repo is private), so git can bring back anything.
  *

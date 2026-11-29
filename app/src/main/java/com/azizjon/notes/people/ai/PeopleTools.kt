@@ -22,7 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The assistant's people tools: its tool calls against the people database on this phone. The
+ * The assistant's people tools: its tool calls against People's records on this phone. The
  * one assistant in the Today box runs them beside the tools for the notes repo's files
  * ([com.azizjon.notes.assistant.AssistantTools]), from Notes 2.6.
  *

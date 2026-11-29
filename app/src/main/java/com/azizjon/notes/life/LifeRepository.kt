@@ -64,6 +64,15 @@ class FileEdit(val message: String, val files: Map<String, String?>)
 enum class SyncResult { DONE, RETRY, STOP }
 
 /**
+ * Something that keeps some of the repo's files in memory, as People does from Notes 2.8: each sync
+ * runs through [aroundSync], so it never lands halfway through one of its changes, and it reads its
+ * files again as soon as the sync is done.
+ */
+interface SyncWatcher {
+    suspend fun <T> aroundSync(sync: suspend () -> T): T
+}
+
+/**
  * The app's one way into the life repo on the phone: every read and write of a note, and every
  * sync, goes through here, one at a time. Before the first of them it finishes any sync that
  * Android killed halfway ([LifeSync.recover]), so nothing writes over a half-moved working tree.
@@ -114,6 +123,9 @@ class LifeRepository(
     fun isCloned(): Boolean = File(workDir, ".git").isDirectory
 
     val repoName: String? get() = settings.repoName
+
+    /** People's records, which each sync runs around (see [SyncWatcher]). */
+    @Volatile var syncWatcher: SyncWatcher? = null
 
     private var started = false
 
@@ -402,11 +414,14 @@ class LifeRepository(
         _sync.update { it.copy(running = true) }
         try {
             val outcome = syncMutex.withLock {
-                withContext(Dispatchers.IO) {
-                    dirtySinceSync = false
-                    LifeSync(workDir, credentials(token), ::identity, treeLock = treeLock, merger = merger).sync()
-                        .also { recovered = true }
+                val run: suspend () -> SyncOutcome = {
+                    withContext(Dispatchers.IO) {
+                        dirtySinceSync = false
+                        LifeSync(workDir, credentials(token), ::identity, treeLock = treeLock, merger = merger).sync()
+                            .also { recovered = true }
+                    }
                 }
+                syncWatcher?.aroundSync(run) ?: run()
             }
             val now = System.currentTimeMillis()
             settings.lastSyncAt = now

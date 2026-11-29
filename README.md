@@ -36,7 +36,7 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
 | Architecture | MVVM (`NotesViewModel`), manual DI in `NotesApplication` |
 | Notes | A git clone of your repo, through JGit 5.13 (the last line that runs on Android 8); WorkManager for background syncs |
 | Old notes | Room (`notes.db`), read once to move notes from the app's earlier local list into the repo |
-| People | One JSON file per person in the notes repo, merged record by record, with Room (`people.db`) as the phone's working copy; androidx.security-crypto for the assistant box's unsent message |
+| People | One JSON file per person in the notes repo, read into memory at start, written and committed with each change, merged record by record in a sync (no database since 2.8); androidx.security-crypto for the assistant box's unsent message |
 | Navigation | navigation-compose |
 | Speech to text | sherpa-onnx 2.0.3 (ONNX Runtime) with NVIDIA Parakeet TDT 0.6B v2 int8 and Silero VAD |
 | Build | Gradle (wrapper), AGP 8.13, version catalog |
@@ -229,26 +229,27 @@ and what they can offer. It has a check-in, a board of open needs, and its own s
 the assistant on Today about people, and its replies link to the people they changed. What People
 keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
 
-- **Kept in your notes repo.** Since 2.7 the repo's `people/` folder is the master copy: one JSON
-  file per person (`dana-whitfield-12.json`), contact details included, and `reports.json`. The
-  phone works from its own copy in a database (`people.db`), for search, the check-in, and the
-  assistant. A few seconds after each change there, People writes the person's file, and the next
-  sync pushes it.
-- **Changed on your PC too.** After each sync, People takes in what changed in the files elsewhere:
-  an agent on your PC may edit a person's file, add someone as `jordan-kim-new.json` without ids
-  (the phone gives them an id and a file named after it), or delete a person's file. Where the phone
-  and the PC both changed one person, both changes are kept record by record; where both changed
-  the same record, the file's version wins. Git keeps every version, so a wrong edit can be taken
-  back. A People that is empty, as on a new phone, fills from the files at its first sync, or at
-  once from **People → Settings**. Android's own backup leaves all of People out.
-- **Guards.** People writes only into a repo that GitHub says is private. A save with nobody in
-  People is refused, and one that would remove the files of more than five people at once waits for
-  you to confirm it in People's settings. The other way round, more than five files removed
-  elsewhere at once are not taken as removals: the people stay and their files go back. A file the
-  phone cannot read is named in People's settings, and the phone's version goes back. A phone never
-  writes over a file that changed since it last looked. A debug build takes in and writes the
-  folder only when you switch that on in its People settings (loading from it works either way),
-  so a test build never replaces your people's files.
+- **Kept in your notes repo, and nowhere else.** Since 2.8 the repo's `people/` folder is the only
+  place People keeps its records, with no database: one JSON file per person
+  (`dana-whitfield-12.json`), contact details included, and `reports.json`. The app reads them when
+  it starts and holds them in memory while it runs. Each change is written to the person's file and
+  committed at once, and the next sync pushes it; a change that cannot be written is taken back,
+  with the reason. A new phone gets everyone with the notes repo itself. The phone that had 2.7 read
+  its old database once, on 2.8's first start, and then deleted it.
+- **Changed on your PC too.** A sync runs while no People change does, and git merges the phone's
+  and the PC's changes to one person record by record; where both changed the same record, the
+  PC's version wins. Right after each sync People reads what changed: an agent on your PC may edit
+  a person's file, add someone as `jordan-kim-new.json` without ids (the phone gives them an id and
+  a file named after it), or delete a person's file. Git keeps every version, so a wrong edit can
+  be taken back.
+- **Guards.** People writes nothing more once GitHub says the repo is public; it asks at most once
+  an hour, in the background, so changes work offline. More than five files removed elsewhere at
+  once are not taken as removals: the people stay and their files go back. A file the phone cannot
+  read is named in People's settings, and the phone's version goes back. A debug build writes the
+  folder only when you switch that on in its People settings; while off, it reads the files and
+  keeps its own changes in memory, so a test build never replaces your people's files.
+- **What stays on the phone.** The check-in's answers (below) have a small file of their own in
+  the app's private storage, never in the notes repo. Android's own backup leaves all of People out.
 - **The assistant.** People's own assistant became the one on Today in 2.6 ([Tell me
   anything](#tell-me-anything)): tell it about someone, or ask who could help with something. It
   reads only the records a request needs and never searches the web.

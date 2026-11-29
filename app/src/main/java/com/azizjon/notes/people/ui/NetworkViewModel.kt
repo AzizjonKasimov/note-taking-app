@@ -22,7 +22,7 @@ import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
 import com.azizjon.notes.people.data.PersonDraft
 import com.azizjon.notes.people.data.PersonEntity
-import com.azizjon.notes.people.life.SaveUiState
+import com.azizjon.notes.people.life.PeopleStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,8 +51,6 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     private val context: Application = application
     private val repository = app.repository
     private val saveStore = app.saveState
-    private val peopleInLife = app.peopleInLife
-    private val saver = app.saver
 
     val snapshot: StateFlow<NetworkSnapshot> = repository.observeSnapshot().stateIn(
         viewModelScope,
@@ -60,20 +58,16 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         NetworkSnapshot(),
     )
 
-    val saveState: StateFlow<SaveUiState> = saver.state
+    /** Where People's files stand: read, last saved, and what came in from elsewhere. */
+    val peopleStatus: StateFlow<PeopleStatus> = app.store.status
 
     /** How many people came over from Network App on the phone, or null until "Move to Notes" there. */
     private val _movedFromNetworkApp = MutableStateFlow(saveStore.movedFromNetworkApp)
     val movedFromNetworkApp: StateFlow<Int?> = _movedFromNetworkApp.asStateFlow()
 
-    /**
-     * The move from Network App happens in a screen of its own, so the activity asks again on
-     * coming back, and a save the move left due starts then.
-     */
+    /** The move from Network App happens in a screen of its own, so the activity asks again on coming back. */
     fun refreshAfterMove() {
         _movedFromNetworkApp.value = saveStore.movedFromNetworkApp
-        saver.refresh()
-        if (saveStore.status.saveNeeded) saver.schedule()
     }
 
     private val _message = MutableStateFlow<String?>(null)
@@ -112,13 +106,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckinList())
 
     init {
-        if (saveStore.status.saveNeeded) saver.schedule()
         refreshCheckinSources()
-        // People's files arrive with a sync of the notes repo, or with its first download on a new
-        // phone, where an empty People offers to load them.
-        viewModelScope.launch {
-            app.life.sync.map { it.lastSyncAt }.distinctUntilChanged().collect { saver.refreshFolderPeople() }
-        }
     }
 
     fun showMessage(value: String) {
@@ -324,8 +312,6 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 repository.deleteFeedback(id)
-                saver.markDue()
-                saver.schedule()
             } catch (error: Exception) {
                 showMessage(error.message ?: "Could not delete the report")
             }
@@ -336,9 +322,6 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 repository.clearFeedback()
-                // Deleting reports changes what the next save should write.
-                saver.markDue()
-                saver.schedule()
                 showMessage("All assistant reports deleted")
             } catch (error: Exception) {
                 showMessage(error.message ?: "Could not delete the reports")
@@ -346,48 +329,22 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun saveNow() = saver.saveNow { showMessage(it) }
-
-    /** The save held back because it removes many people's files, once the user confirmed that they are gone. */
-    fun saveRemovingPeople() = saver.saveNow(allowRemovals = true) { showMessage(it) }
-
     /** For test builds: whether this one writes the notes repo's people folder and takes its drafts. */
     fun setTestBuildOwnsFolder(owns: Boolean) {
         saveStore.testBuildOwnsFolder = owns
-        saver.refresh()
-        saver.refreshFolderPeople()
         app.drafts.refresh()
-    }
-
-    /** Fills an empty People from the files in the notes repo, as on a new phone. */
-    fun loadFromLife() {
-        if (saver.state.value.busy) return
         viewModelScope.launch {
-            if (repository.snapshot().people.isNotEmpty()) {
-                showMessage("People already has people, so nothing was loaded")
-                return@launch
-            }
-            saver.setBusy(true)
-            try {
-                val loaded = peopleInLife.load()
-                repository.replaceAll(loaded.snapshot, loaded.feedback)
-                // The assistant's Undo would point at rows that were just replaced.
-                notes.assistant.clear()
-                showMessage("Loaded ${loaded.snapshot.people.size} people from your notes repo")
-            } catch (e: Exception) {
-                showMessage(e.message ?: "Could not load people from your notes repo")
-            } finally {
-                saver.setBusy(false)
-            }
+            // Changes kept in memory only are dropped: People is what the files say again.
+            app.store.reload()
+            notes.assistant.clear()
         }
     }
 
+    /** Each change is in People's files in the notes repo when it returns; one that cannot be written fails and says why. */
     private fun mutate(block: suspend () -> Unit) {
         viewModelScope.launch {
-            saver.markDue()
             try {
                 block()
-                saver.schedule()
             } catch (e: Exception) {
                 showMessage(e.message ?: "Could not save the change")
             }

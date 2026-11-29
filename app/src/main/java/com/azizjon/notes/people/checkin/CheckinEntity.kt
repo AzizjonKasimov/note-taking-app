@@ -1,9 +1,5 @@
 package com.azizjon.notes.people.checkin
 
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
-
 /**
  * One thing the evening check-in may ask about, and what the user said to it.
  *
@@ -24,9 +20,8 @@ import androidx.room.PrimaryKey
  * This is the phone's own bookkeeping, not network data: it stays out of the
  * encrypted backup, and the assistant never reads it.
  */
-@Entity(tableName = "checkins", indices = [Index("source")])
 data class CheckinEntity(
-    @PrimaryKey val ref: String,
+    val ref: String,
     /** [SOURCE_CONTACTS], a chat app from [ChatSources], or [SOURCE_RECORDS]. */
     val source: String,
     /** Who it is about, as the address book or the chat app shows them. Empty for records. */

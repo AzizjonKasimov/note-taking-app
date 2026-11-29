@@ -49,22 +49,13 @@ class MoveFromNetworkAppActivity : ComponentActivity() {
                 val move = MoveFromNetworkApp.decode(text)
                 // Never over people already here: they may hold changes made in Notes.
                 require(people.repository.snapshot().people.isEmpty()) { "Its People tab already has people, and a move only fills an empty one." }
+                // Written to the people folder in one commit (2.8: the files are where People keeps them).
                 people.repository.replaceAll(move.payload.snapshot, move.payload.feedback)
                 people.checkins.takeHandover(move.checkins)
                 people.saveState.markMovedFromNetworkApp(move.payload.snapshot.people.size)
                 move.payload.snapshot.people.size
             }
             moved.onSuccess { count ->
-                // Saved in the app's own scope, so it finishes after this screen has closed. If the
-                // notes repo is not on the phone yet, the save stays due until it is.
-                people.appScope.launch {
-                    runCatching {
-                        if (people.peopleInLife.owns) {
-                            people.peopleInLife.save()
-                            people.saveState.markSaved()
-                        }
-                    }
-                }
                 Toast.makeText(this@MoveFromNetworkAppActivity, "$count people moved from Network App into Notes", Toast.LENGTH_LONG).show()
                 setResult(RESULT_OK, Intent().putExtra(MoveFromNetworkApp.EXTRA_PEOPLE, count))
                 finish()

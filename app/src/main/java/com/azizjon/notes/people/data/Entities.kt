@@ -1,17 +1,7 @@
 package com.azizjon.notes.people.data
 
-import androidx.room.Entity
-import androidx.room.ColumnInfo
-import androidx.room.ForeignKey
-import androidx.room.Index
-import androidx.room.PrimaryKey
-
-@Entity(
-    tableName = "people",
-    indices = [Index("name"), Index("updatedAt")],
-)
 data class PersonEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val name: String,
     val location: String = "",
     val contact: String = "",
@@ -23,33 +13,21 @@ data class PersonEntity(
     val createdAt: Long,
     val updatedAt: Long,
     /** Other names, one per line: see [PersonNames]. */
-    @ColumnInfo(defaultValue = "''") val aliases: String = "",
+    val aliases: String = "",
     /** The other names that used to be the main name, one per line: see [PersonNames.withNames]. */
-    @ColumnInfo(defaultValue = "''") val formerAliases: String = "",
+    val formerAliases: String = "",
 ) {
     val otherNames: List<String> get() = PersonNames.split(aliases)
     val formerNames: List<String> get() = PersonNames.split(formerAliases)
 }
 
-@Entity(
-    tableName = "interactions",
-    foreignKeys = [
-        ForeignKey(
-            entity = PersonEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["personId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-    ],
-    indices = [Index("personId"), Index("occurredAt")],
-)
 data class InteractionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val personId: Long,
     val note: String,
     val occurredAt: Long,
     val createdAt: Long,
-    @ColumnInfo(defaultValue = "'manual'") val origin: String = ORIGIN_MANUAL,
+    val origin: String = ORIGIN_MANUAL,
 ) {
     companion object {
         const val ORIGIN_MANUAL = "manual"
@@ -71,26 +49,8 @@ data class InteractionEntity(
     }
 }
 
-@Entity(
-    tableName = "needs",
-    foreignKeys = [
-        ForeignKey(
-            entity = PersonEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["personId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-        ForeignKey(
-            entity = InteractionEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["sourceInteractionId"],
-            onDelete = ForeignKey.SET_NULL,
-        ),
-    ],
-    indices = [Index("personId"), Index("status"), Index("sourceInteractionId")],
-)
 data class NeedEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val personId: Long,
     val text: String,
     val status: String = "active",
@@ -110,31 +70,13 @@ data class NeedEntity(
     }
 }
 
-@Entity(
-    tableName = "capabilities",
-    foreignKeys = [
-        ForeignKey(
-            entity = PersonEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["personId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-        ForeignKey(
-            entity = InteractionEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["sourceInteractionId"],
-            onDelete = ForeignKey.SET_NULL,
-        ),
-    ],
-    indices = [Index("personId"), Index("lastConfirmedAt"), Index("active"), Index("sourceInteractionId")],
-)
 data class CapabilityEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val personId: Long,
     val text: String,
     val lastConfirmedAt: Long,
     val createdAt: Long,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val active: Boolean = true,
     val sourceInteractionId: Long? = null,
 )
 
@@ -147,35 +89,17 @@ data class CapabilityEntity(
  * holds from one they have left, which keeps history without implying it is
  * still true.
  */
-@Entity(
-    tableName = "affiliations",
-    foreignKeys = [
-        ForeignKey(
-            entity = PersonEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["personId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-        ForeignKey(
-            entity = InteractionEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["sourceInteractionId"],
-            onDelete = ForeignKey.SET_NULL,
-        ),
-    ],
-    indices = [Index("personId"), Index("current"), Index("sourceInteractionId")],
-)
 data class AffiliationEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val personId: Long,
     val organization: String = "",
     val role: String = "",
-    @ColumnInfo(defaultValue = "1") val current: Boolean = true,
+    val current: Boolean = true,
     val lastConfirmedAt: Long,
     val createdAt: Long,
     val sourceInteractionId: Long? = null,
     /** [KIND_WORK] or [KIND_EDUCATION]. Studying somewhere is not a job. */
-    @ColumnInfo(defaultValue = "'work'") val kind: String = KIND_WORK,
+    val kind: String = KIND_WORK,
 ) {
     /** "Role at Organization", collapsing gracefully when only one is known. */
     val label: String
@@ -201,26 +125,8 @@ data class AffiliationEntity(
  * could see on the person, correct, re-date, or have cited on its own. Keep it
  * deliberately plain: one sentence of stored fact, dated, with provenance.
  */
-@Entity(
-    tableName = "facts",
-    foreignKeys = [
-        ForeignKey(
-            entity = PersonEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["personId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-        ForeignKey(
-            entity = InteractionEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["sourceInteractionId"],
-            onDelete = ForeignKey.SET_NULL,
-        ),
-    ],
-    indices = [Index("personId"), Index("sourceInteractionId")],
-)
 data class FactEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val personId: Long,
     val text: String,
     val lastConfirmedAt: Long,
@@ -241,12 +147,8 @@ data class FactEntity(
  * corrected or deleted. It travels in the encrypted backup with everything
  * else, which is how a report reaches the machine where the fault gets fixed.
  */
-@Entity(
-    tableName = "ai_feedback",
-    indices = [Index("createdAt")],
-)
 data class AiFeedbackEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     /** Which assistant step produced the response. See [Stage]. */
     val stage: String,
     /** The fault the user picked. Matches an `AiFeedbackLabel` id. */

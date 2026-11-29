@@ -52,7 +52,7 @@ fun PeopleApp(
     onOpenAppSettings: () -> Unit,
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val saveState by viewModel.saveState.collectAsStateWithLifecycle()
+    val peopleStatus by viewModel.peopleStatus.collectAsStateWithLifecycle()
     val feedbackState by viewModel.feedbackState.collectAsStateWithLifecycle()
     val checkinList by viewModel.checkinList.collectAsStateWithLifecycle()
     val checkinSettings by viewModel.checkinSettings.collectAsStateWithLifecycle()
@@ -182,14 +182,11 @@ fun PeopleApp(
                             onSetActive = viewModel::setNeedActive,
                         )
                         AppSection.SETTINGS -> SettingsScreen(
-                            saveState = saveState,
+                            peopleStatus = peopleStatus,
                             feedbackState = feedbackState,
                             peopleCount = snapshot.people.size,
                             movedFromNetworkApp = movedFromNetworkApp,
                             onOpenAppSettings = onOpenAppSettings,
-                            onSaveNow = viewModel::saveNow,
-                            onSaveRemovingPeople = viewModel::saveRemovingPeople,
-                            onLoadFromLife = viewModel::loadFromLife,
                             onSetTestBuildOwnsFolder = viewModel::setTestBuildOwnsFolder,
                             onDeleteFeedback = viewModel::deleteFeedback,
                             onClearFeedback = viewModel::clearAllFeedback,

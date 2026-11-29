@@ -11,13 +11,21 @@ package com.azizjon.notes.people
  * Network App's names for its backup settings.
  */
 object PeopleStorage {
+    /**
+     * The database People kept its records in until Notes 2.7. From 2.8 the records live only in
+     * their files in the notes repo; this one is read once and removed, and its name stays in the
+     * backup rules for a phone that has not started 2.8 yet.
+     */
     const val DATABASE = "people.db"
     const val SAVE_PREFS = "people_save"
     const val CAPTURE_DRAFT_PREFS = "people_capture_draft"
     const val CHECKIN_PREFS = "people_checkin_settings"
     const val ASSISTANT_PREFS = "people_assistant"
 
-    /** The database's files: Room keeps a write-ahead log beside it. */
+    /** The check-in's bookkeeping from 2.8, in no-backup storage, which Android's backup never takes. */
+    const val CHECKINS_FILE = "people-checkins.json"
+
+    /** The database's files: Room kept a write-ahead log beside it. */
     val databaseFiles = listOf(DATABASE, "$DATABASE-wal", "$DATABASE-shm", "$DATABASE-journal")
 
     /** The shared preference files, by the names the backup rules give them (with `.xml`). */

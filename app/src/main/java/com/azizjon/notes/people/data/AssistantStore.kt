@@ -1,7 +1,5 @@
 package com.azizjon.notes.people.data
 
-import androidx.room.withTransaction
-
 /** The kinds of record that hang off a person, as the assistant names them. */
 enum class RecordKind(val id: String, val label: String) {
     POSITION("position", "position"),
@@ -221,9 +219,24 @@ class ChangeRecorder internal constructor(private val dao: NetworkDao) {
     }
 }
 
-/** Runs a block of database work as one transaction: all of it lands, or none. */
+/**
+ * Runs People's work one block at a time. In the app that is
+ * [com.azizjon.notes.people.life.PeopleStore], which also writes what a block changed to the people's
+ * files; tests on the PC use [MemoryTransactions], or [NONE].
+ */
 interface PeopleTransactions {
+    /** A block of changes as one: all of it lands, or none. */
     suspend fun <R> run(block: suspend () -> R): R
+
+    /** A block of reads, which sees no change halfway. */
+    suspend fun <R> read(block: suspend () -> R): R = block()
+
+    companion object {
+        /** Runs each block as it comes, for records nothing else uses at the same time. */
+        val NONE = object : PeopleTransactions {
+            override suspend fun <R> run(block: suspend () -> R): R = block()
+        }
+    }
 }
 
 /**
@@ -233,32 +246,27 @@ interface PeopleTransactions {
  * so a reply can be undone. Deleting and merging are separate methods, because
  * those only ever run after the user confirms them on a card.
  *
- * The app passes its Room database; tests on the PC pass an in-memory [NetworkDao]
- * with transactions of their own.
+ * The app passes the records [com.azizjon.notes.people.life.PeopleStore] keeps, with the store as
+ * the transactions; tests on the PC pass records in memory with transactions of their own.
  */
 class AssistantStore(private val dao: NetworkDao, private val transactions: PeopleTransactions) {
-    constructor(database: NetworkDatabase) : this(
-        database.networkDao(),
-        object : PeopleTransactions {
-            override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction(block)
-        },
-    )
+    suspend fun snapshot(): NetworkSnapshot = transactions.read {
+        NetworkSnapshot(
+            people = dao.allPeople(),
+            interactions = dao.allInteractions(),
+            needs = dao.allNeeds(),
+            capabilities = dao.allCapabilities(),
+            affiliations = dao.allAffiliations(),
+            facts = dao.allFacts(),
+        )
+    }
 
-    suspend fun snapshot(): NetworkSnapshot = NetworkSnapshot(
-        people = dao.allPeople(),
-        interactions = dao.allInteractions(),
-        needs = dao.allNeeds(),
-        capabilities = dao.allCapabilities(),
-        affiliations = dao.allAffiliations(),
-        facts = dao.allFacts(),
-    )
-
-    suspend fun person(id: Long): PersonEntity? = dao.person(id)
-    suspend fun note(id: Long): InteractionEntity? = dao.interaction(id)
-    suspend fun affiliation(id: Long): AffiliationEntity? = dao.affiliation(id)
-    suspend fun need(id: Long): NeedEntity? = dao.need(id)
-    suspend fun capability(id: Long): CapabilityEntity? = dao.capability(id)
-    suspend fun fact(id: Long): FactEntity? = dao.fact(id)
+    suspend fun person(id: Long): PersonEntity? = transactions.read { dao.person(id) }
+    suspend fun note(id: Long): InteractionEntity? = transactions.read { dao.interaction(id) }
+    suspend fun affiliation(id: Long): AffiliationEntity? = transactions.read { dao.affiliation(id) }
+    suspend fun need(id: Long): NeedEntity? = transactions.read { dao.need(id) }
+    suspend fun capability(id: Long): CapabilityEntity? = transactions.read { dao.capability(id) }
+    suspend fun fact(id: Long): FactEntity? = transactions.read { dao.fact(id) }
 
     /** Runs [block] in one transaction and returns every row it changed. */
     suspend fun <T> write(block: suspend (ChangeRecorder) -> T): Recorded<T> = transactions.run {
@@ -316,39 +324,35 @@ class AssistantStore(private val dao: NetworkDao, private val transactions: Peop
     }
 
     /** Deletes a person with every note and record. Returns their name. */
-    suspend fun deletePerson(personId: Long): String {
+    suspend fun deletePerson(personId: Long): String = transactions.run {
         val person = dao.person(personId) ?: throw IllegalArgumentException("That person no longer exists")
         dao.deletePerson(person)
-        return person.name
+        person.name
     }
 
-    suspend fun deleteNote(noteId: Long) {
+    suspend fun deleteNote(noteId: Long) = transactions.run {
         val note = dao.interaction(noteId) ?: throw IllegalArgumentException("That note no longer exists")
-        transactions.run {
-            dao.deleteInteraction(note.id)
-            dao.touchPerson(note.personId, System.currentTimeMillis())
-        }
+        dao.deleteInteraction(note.id)
+        dao.touchPerson(note.personId, System.currentTimeMillis())
     }
 
-    suspend fun deleteRecord(ref: RecordRef) {
+    suspend fun deleteRecord(ref: RecordRef) = transactions.run {
         val personId = when (ref.kind) {
             RecordKind.POSITION, RecordKind.EDUCATION -> dao.affiliation(ref.id)?.personId
             RecordKind.NEED -> dao.need(ref.id)?.personId
             RecordKind.CAPABILITY -> dao.capability(ref.id)?.personId
             RecordKind.FACT -> dao.fact(ref.id)?.personId
         } ?: throw IllegalArgumentException("That record no longer exists")
-        transactions.run {
-            when (ref.kind) {
-                RecordKind.POSITION, RecordKind.EDUCATION -> dao.deleteAffiliation(ref.id)
-                RecordKind.NEED -> dao.deleteNeed(ref.id)
-                RecordKind.CAPABILITY -> dao.deleteCapability(ref.id)
-                RecordKind.FACT -> dao.deleteFact(ref.id)
-            }
-            dao.touchPerson(personId, System.currentTimeMillis())
+        when (ref.kind) {
+            RecordKind.POSITION, RecordKind.EDUCATION -> dao.deleteAffiliation(ref.id)
+            RecordKind.NEED -> dao.deleteNeed(ref.id)
+            RecordKind.CAPABILITY -> dao.deleteCapability(ref.id)
+            RecordKind.FACT -> dao.deleteFact(ref.id)
         }
+        dao.touchPerson(personId, System.currentTimeMillis())
     }
 
-    suspend fun mergePeople(keepId: Long, mergeId: Long, now: Long): MergeResult = dao.mergePeople(keepId, mergeId, now)
+    suspend fun mergePeople(keepId: Long, mergeId: Long, now: Long): MergeResult = transactions.run { dao.mergePeople(keepId, mergeId, now) }
 
     private suspend fun load(key: String): RowImage? {
         val id = key.substringAfter(':').toLong()

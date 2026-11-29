@@ -16,7 +16,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.azizjon.notes.BuildConfig
 import com.azizjon.notes.people.feedback.AiFeedbackLabel
-import com.azizjon.notes.people.life.SaveUiState
+import com.azizjon.notes.people.life.PeopleStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -40,14 +39,11 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    saveState: SaveUiState,
+    peopleStatus: PeopleStatus,
     feedbackState: FeedbackUiState,
     peopleCount: Int,
     movedFromNetworkApp: Int?,
     onOpenAppSettings: () -> Unit,
-    onSaveNow: () -> Unit,
-    onSaveRemovingPeople: () -> Unit,
-    onLoadFromLife: () -> Unit,
     onSetTestBuildOwnsFolder: (Boolean) -> Unit,
     onDeleteFeedback: (Long) -> Unit,
     onClearFeedback: () -> Unit,
@@ -79,18 +75,15 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(8.dp))
-            Text("Saved in your notes repo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Kept in your notes repo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Your people live in the people folder of your notes repo, one file for each person, contact details included. A few seconds after each change here, this phone writes their file, and the next sync sends it to GitHub. Agents on your PC may change the files too: after each sync, this phone takes in what changed, and where both changed one person it keeps both changes, or the file's where they clash. Git keeps every version.",
+                "Your people live only in the people folder of your notes repo, one file for each person, contact details included; this phone keeps no other copy. Each change here is written to their file at once, and the next sync sends it to GitHub. Agents on your PC may change the files too: each sync brings their changes in, merged with this phone's record by record. Git keeps every version.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            SaveCard(
-                state = saveState,
+            StatusCard(
+                status = peopleStatus,
                 peopleCount = peopleCount,
                 movedFromNetworkApp = movedFromNetworkApp,
-                onSaveNow = onSaveNow,
-                onSaveRemovingPeople = onSaveRemovingPeople,
-                onLoadFromLife = onLoadFromLife,
                 onSetTestBuildOwnsFolder = onSetTestBuildOwnsFolder,
             )
 
@@ -104,7 +97,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             Text("Assistant feedback", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "Report a wrong answer with Report under the assistant's reply on Today, and it is stored here with a copy of the message and the response. Reports are saved with your people in the notes repo (people/reports.json). Delete one once its fault has been fixed.",
+                "Report a wrong answer with Report under the assistant's reply on Today, and it is stored here with a copy of the message and the response. Reports are kept with your people in the notes repo (people/reports.json). Delete one once its fault has been fixed.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             FeedbackCard(
@@ -120,7 +113,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmClearFeedback = false },
             title = { Text("Delete all reports?") },
-            text = { Text("Every stored report is deleted. Your people and records are not affected. This cannot be undone, and the next save removes them from your notes repo too.") },
+            text = { Text("Every stored report is deleted, here and in your notes repo. Your people and records are not affected. The repo's history keeps the old reports.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearFeedback = false
@@ -134,28 +127,23 @@ fun SettingsScreen(
 
 private fun peopleCount(n: Int): String = if (n == 1) "1 person" else "$n people"
 
-/** Where People's copy in the notes repo stands, and the ways to fill an empty People. */
+/** Where People's files stand: read, saved, and what came in from elsewhere. */
 @Composable
-private fun SaveCard(
-    state: SaveUiState,
+private fun StatusCard(
+    status: PeopleStatus,
     peopleCount: Int,
     movedFromNetworkApp: Int?,
-    onSaveNow: () -> Unit,
-    onSaveRemovingPeople: () -> Unit,
-    onLoadFromLife: () -> Unit,
     onSetTestBuildOwnsFolder: (Boolean) -> Unit,
 ) {
-    val status = state.status
-    var confirmRemoval by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (BuildConfig.DEBUG) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("This test build writes the people folder", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = state.owns, onCheckedChange = onSetTestBuildOwnsFolder, enabled = !state.busy)
+                    Switch(checked = status.owns, onCheckedChange = onSetTestBuildOwnsFolder)
                 }
                 Text(
-                    "Off on your phone: there the released Notes owns the folder, and a test build writing it would replace your people's files. Loading from the folder works either way.",
+                    "Off on your phone: there the released Notes owns the folder. While off, this test build reads the files and keeps its own changes in memory only, until it closes.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -164,62 +152,19 @@ private fun SaveCard(
             if (movedFromNetworkApp != null) {
                 Text("${peopleCount(movedFromNetworkApp)} came over from Network App.", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
             }
-            if (state.owns) {
-                Text(
-                    when {
-                        peopleCount == 0 -> "Nothing to save yet"
-                        status.saveNeeded -> "Changes waiting to be saved"
-                        status.lastSavedAt > 0 -> "Saved"
-                        else -> "Not saved yet"
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (status.saveNeeded && peopleCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-                if (status.lastSavedAt > 0) Text("Last saved: ${formatTimestamp(status.lastSavedAt)}", style = MaterialTheme.typography.bodySmall)
-                if (status.lastError.isNotBlank()) Text(status.lastError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                state.lastTakeIn?.let { Text("From elsewhere: $it.", style = MaterialTheme.typography.bodySmall) }
-                state.folderPeople?.let { Text("The people folder holds ${if (it == 1) "1 person's file" else "$it people's files"}.", style = MaterialTheme.typography.bodySmall) }
-                Button(enabled = !state.busy && peopleCount > 0, onClick = onSaveNow, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.busy) "Working…" else "Save now")
-                }
-                if (state.removalsWaiting > 0) {
-                    OutlinedButton(enabled = !state.busy, onClick = { confirmRemoval = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Remove ${state.removalsWaiting} people's files and save")
-                    }
-                }
-            }
-            if (peopleCount == 0) {
-                val inFolder = state.folderPeople ?: 0
-                Text(
-                    if (inFolder > 0) {
-                        "Your notes repo holds ${peopleCount(inFolder)}. They come in by themselves after the next sync; or load them now, as on a new phone."
-                    } else {
-                        "To bring your people over from Network App, open Network App and tap \"Move to Notes\". It hands everything to Notes on this phone."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (inFolder > 0) {
-                    OutlinedButton(enabled = !state.busy, onClick = onLoadFromLife, modifier = Modifier.fillMaxWidth()) {
-                        Text("Load people from your notes repo")
-                    }
-                }
-            }
+            Text(
+                when {
+                    !status.loaded -> "Your notes repo is not on this phone yet"
+                    !status.owns -> "Changes are kept in memory only"
+                    else -> "${peopleCount(peopleCount)} in the people folder"
+                },
+                fontWeight = FontWeight.SemiBold,
+                color = if (status.loaded && status.owns) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (status.lastSavedAt > 0) Text("Last saved: ${formatTimestamp(status.lastSavedAt)}", style = MaterialTheme.typography.bodySmall)
+            status.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            status.lastTakeIn?.let { Text("From elsewhere: $it.", style = MaterialTheme.typography.bodySmall) }
         }
-    }
-
-    if (confirmRemoval) {
-        AlertDialog(
-            onDismissRequest = { confirmRemoval = false },
-            title = { Text("Remove ${state.removalsWaiting} people's files?") },
-            text = { Text("Your notes repo has files for ${state.removalsWaiting} people who are not in People on this phone. Remove them only if you deleted those people on purpose. The repo's history keeps the old files.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRemoval = false
-                    onSaveRemovingPeople()
-                }) { Text("Remove and save") }
-            },
-            dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } },
-        )
     }
 }
 

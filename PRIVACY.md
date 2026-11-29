@@ -7,18 +7,22 @@ people alike. The rest of Notes, the notes repo, is described in the [README](RE
 
 ## Where People's data lives
 
-- In your notes repo, which must be private on GitHub. Since Notes 2.7 its `people/` folder is the
-  master copy: one JSON file per person, contact values (phone numbers, emails) included, and
-  `reports.json` (below). Anyone who can open your notes repo can read these files, and git keeps
-  their earlier versions in the repo's history.
-- On the phone, a working copy in People's own Room database (`people.db`). A few seconds after each
-  change there, People writes the person's file, and the next sync pushes it with your notes. After
-  each sync, People takes in what changed in the files elsewhere, such as an edit by an agent on
-  your PC (below).
-- Before saving, People asks GitHub whether the repo is private (at most once an hour) and saves
-  nothing into a public repo, or while it cannot ask.
-- Android's own cloud backup and device-to-device transfer leave out every People file (its
-  database and its settings). The rest of Notes uses that backup for its settings.
+- In your notes repo, which must be private on GitHub, and nowhere else. Since Notes 2.8 its
+  `people/` folder is the only place People keeps its records: one JSON file per person, contact
+  values (phone numbers, emails) included, and `reports.json` (below). Anyone who can open your
+  notes repo can read these files, and git keeps their earlier versions in the repo's history.
+- On the phone, the files are in the clone of your notes repo that Notes keeps in the app's private
+  storage. People reads them when the app starts and holds them in memory while it runs; each change
+  is written to the person's file and committed at once, and the next sync pushes it with your
+  notes. Right after each sync, People reads what changed in the files elsewhere, such as an edit by
+  an agent on your PC (below). Until 2.7 People kept a database on the phone as well; 2.8 reads it
+  once, on its first start, and deletes it.
+- People asks GitHub whether the repo is private, at most once an hour and in the background, and
+  writes nothing more once GitHub says it is public. A change made offline is still written to the
+  phone's clone, and the next sync sends it.
+- Android's own cloud backup and device-to-device transfer leave out every People file on the
+  phone (its settings and the check-in's file). The notes repo's clone was never in that backup.
+  The rest of Notes uses that backup for its settings.
 - There is no account, analytics, telemetry, advertising, contact scraping, or automatic import of
   your address book.
 - Manual editing, browsing, local search, and the check-in work without the AI gateway.
@@ -43,7 +47,7 @@ Each message starts an agent turn on your self-hosted AI gateway, with the app's
 and what they changed, the date and time zone, the assistant's instructions (with your notes repo's
 `ASSISTANT.md` and the reminder list's rules), and the list of its tools, but no saved records. The
 assistant then asks for tool calls; the phone runs each one, against your notes repo's clone or
-against `people.db`, and sends back only that call's result. One turn may read both. A result can
+against People's records, and sends back only that call's result. One turn may read both. A result can
 hold a note's text, or people's names, positions and education, notes and their dates, needs,
 capabilities, background facts, record ids, and statuses. It never holds a saved contact value; a
 profile says only whether one is saved. A contact value you type into a message is sent with it.
@@ -84,7 +88,7 @@ about saved details that may be out of date. Each source is off until you turn i
   stored.
 - **An evening reminder**, with Android's notification permission.
 
-What the check-in collects stays on the phone, in its own table: it is not in the `people/` files,
+What the check-in collects stays on the phone, in a file of its own in the app's private storage: it is not in the `people/` files,
 the assistant cannot read it, and nothing of it goes to the gateway. A name leaves the phone only in
 a message you send.
 

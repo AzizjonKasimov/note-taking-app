@@ -14,11 +14,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * People's files as JSON, and their three-way merge. Since Notes 2.7 the files in the notes repo are
- * People's master copy: agents on the PC change them as well as the phone, so changes made on both
- * sides are merged record by record, in a sync ([fileMerger]) and when the phone takes the files in
- * ([PeopleInLife]). Where both sides changed the same record, or the same field of the person, the
- * other side's version (the file's, GitHub's) wins; git keeps the one that lost.
+ * People's files as JSON, and their three-way merge. Since Notes 2.8 the files in the notes repo are
+ * where People keeps its records: agents on the PC change them as well as the phone, so changes
+ * made on both sides are merged record by record, in a sync ([fileMerger]) and when the phone reads
+ * two files for one person ([PeopleStore]). Where both sides changed the same record, or the same
+ * field of the person, the other side's version (GitHub's) wins; git keeps the one that lost.
  */
 object PeopleMerge {
     const val PERSON_FORMAT = "notes-people-person"
@@ -108,7 +108,7 @@ object PeopleMerge {
 
     // ---- Reading a file into the phone's records ----
 
-    /** A person's file read for the phone's database. Ids of 0 are new records, which get one there. */
+    /** A person's file read into People's records. Ids of 0 are new records, which get one there. */
     class Imported(
         val person: PersonEntity,
         /** The file leaves out the contact value: keep the one the phone has. */

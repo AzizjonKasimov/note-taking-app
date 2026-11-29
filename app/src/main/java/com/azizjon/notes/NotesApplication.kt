@@ -78,9 +78,8 @@ class NotesApplication : Application() {
             gateway = GatewayClient(token = { gatewayKey.read() }),
             tools = AssistantTools(repo),
             repo = repo,
-            // Marked before each write rather than after the turn, so a process killed mid-turn
-            // still leaves the save to the notes repo due.
-            people = PeopleTools(store, beforeWrite = { people.saver.markDue() }),
+            // Each write the tools make is in People's files in the notes repo when it returns (2.8).
+            people = PeopleTools(store),
             afterTurn = { changes ->
                 // A new event gets its checklist's steps at once, as the bot added them after each reply.
                 if (changes.none { Reminders.UPCOMING in it.paths }) {
@@ -103,8 +102,9 @@ class NotesApplication : Application() {
             repo = repo,
             choices = AssistantChoiceStore(this),
             people = object : PeopleActions {
-                override fun changing() = people.saver.markDue()
-                override fun changed() = people.saver.schedule()
+                // Each change to People is written to its files as it is made (2.8).
+                override fun changing() = Unit
+                override fun changed() = Unit
                 override suspend fun undo(rows: List<RowChange>) {
                     store.undo(rows, System.currentTimeMillis())
                 }
@@ -138,17 +138,22 @@ class NotesApplication : Application() {
         if (life.isCloned()) SyncWorker.schedulePeriodic(this)
         // Re-creates People's evening check-in if its schedule was ever lost; leaves a live one alone.
         EveningCheckin.schedule(this, people.checkinSettings.state, replace = false)
-        // From 2.7 People's files are its master copy: after each sync, People takes in what changed
-        // in them elsewhere, whether or not a People screen is open.
-        people.saver
+        // From 2.8 People's records live only in their files: they are read now, and every sync runs
+        // around them, so People takes in what changed elsewhere whether or not a screen is open.
+        people.store.open(people.appScope)
         // The reminders' alarms follow the connection: set once the repo is on the phone, gone without it.
+        // People reads its files once they are on the phone, and forgets them when they go.
         appScope.launch {
             life.connection.collect { state ->
                 when (state) {
-                    Connection.Ready -> reminders.schedule()
+                    Connection.Ready -> {
+                        reminders.schedule()
+                        people.store.open(people.appScope)
+                    }
                     Connection.Off -> {
                         ReminderAlarms.schedule(this@NotesApplication, on = false)
                         ReminderNotifications.cancelAll(this@NotesApplication)
+                        people.appScope.launch { people.store.clear() }
                     }
                     is Connection.Cloning -> Unit
                 }

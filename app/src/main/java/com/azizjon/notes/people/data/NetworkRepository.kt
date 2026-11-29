@@ -62,7 +62,15 @@ data class NetworkSnapshot(
         if (item.role.isBlank()) "Studying at ${item.organization}" else "Studying ${item.label}"
 }
 
-class NetworkRepository(private val dao: NetworkDao) {
+/**
+ * People's records for the People tab's screens and the check-in. Each change is one block of
+ * [transactions], so in the app ([com.azizjon.notes.people.life.PeopleStore]) one tap is one commit
+ * of the files it changed; tests may pass [PeopleTransactions.NONE].
+ */
+class NetworkRepository(
+    private val dao: NetworkDao,
+    private val transactions: PeopleTransactions = PeopleTransactions.NONE,
+) {
     fun observeSnapshot(): Flow<NetworkSnapshot> = combine(
         dao.observePeople(),
         dao.observeInteractions(),
@@ -82,7 +90,9 @@ class NetworkRepository(private val dao: NetworkDao) {
         )
     }
 
-    suspend fun savePerson(draft: PersonDraft): Long {
+    private suspend fun <R> change(block: suspend () -> R): R = transactions.run(block)
+
+    suspend fun savePerson(draft: PersonDraft): Long = change {
         val now = System.currentTimeMillis()
         val existing = if (draft.id == 0L) null else dao.person(draft.id)
         val profile = PersonEntity(
@@ -100,23 +110,24 @@ class NetworkRepository(private val dao: NetworkDao) {
         )
         val person = PersonNames.withNames(profile, existing, PersonNames.split(draft.aliases))
         require(person.name.isNotBlank()) { "Name is required" }
-        return dao.savePerson(person)
+        dao.savePerson(person)
     }
 
     /** The check-in's "Already saved": [name] becomes one of the person's other names. */
-    suspend fun addOtherName(personId: Long, name: String): PersonEntity =
+    suspend fun addOtherName(personId: Long, name: String): PersonEntity = change {
         dao.addAlias(personId, name, System.currentTimeMillis())
+    }
 
-    suspend fun deletePerson(person: PersonEntity) = dao.deletePerson(person)
+    suspend fun deletePerson(person: PersonEntity) = change { dao.deletePerson(person) }
 
-    suspend fun addInteraction(personId: Long, note: String, occurredAt: Long = System.currentTimeMillis()) {
+    suspend fun addInteraction(personId: Long, note: String, occurredAt: Long = System.currentTimeMillis()) = change {
         val clean = note.trim()
         require(clean.isNotBlank()) { "Interaction note is required" }
         dao.insertInteraction(InteractionEntity(personId = personId, note = clean, occurredAt = occurredAt, createdAt = System.currentTimeMillis()))
         dao.touchPerson(personId, System.currentTimeMillis())
     }
 
-    suspend fun addNeed(personId: Long, text: String) {
+    suspend fun addNeed(personId: Long, text: String) = change {
         val clean = text.trim()
         require(clean.isNotBlank()) { "Need or goal is required" }
         val now = System.currentTimeMillis()
@@ -124,7 +135,7 @@ class NetworkRepository(private val dao: NetworkDao) {
         dao.touchPerson(personId, now)
     }
 
-    suspend fun addFact(personId: Long, text: String) {
+    suspend fun addFact(personId: Long, text: String) = change {
         val clean = text.trim()
         require(clean.isNotBlank()) { "A background fact is required" }
         val now = System.currentTimeMillis()
@@ -132,12 +143,12 @@ class NetworkRepository(private val dao: NetworkDao) {
         dao.touchPerson(personId, now)
     }
 
-    suspend fun deleteFact(item: FactEntity) {
+    suspend fun deleteFact(item: FactEntity) = change {
         dao.deleteFact(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())
     }
 
-    suspend fun addAffiliation(personId: Long, organization: String, role: String, education: Boolean = false) {
+    suspend fun addAffiliation(personId: Long, organization: String, role: String, education: Boolean = false) = change {
         val cleanOrganization = organization.trim()
         val cleanRole = role.trim()
         require(cleanOrganization.isNotBlank() || cleanRole.isNotBlank()) {
@@ -157,18 +168,18 @@ class NetworkRepository(private val dao: NetworkDao) {
         dao.touchPerson(personId, now)
     }
 
-    suspend fun setAffiliationCurrent(item: AffiliationEntity, current: Boolean) {
+    suspend fun setAffiliationCurrent(item: AffiliationEntity, current: Boolean) = change {
         val now = System.currentTimeMillis()
         dao.saveAffiliation(item.copy(current = current, lastConfirmedAt = now))
         dao.touchPerson(item.personId, now)
     }
 
-    suspend fun deleteAffiliation(item: AffiliationEntity) {
+    suspend fun deleteAffiliation(item: AffiliationEntity) = change {
         dao.deleteAffiliation(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())
     }
 
-    suspend fun addCapability(personId: Long, text: String) {
+    suspend fun addCapability(personId: Long, text: String) = change {
         val clean = text.trim()
         require(clean.isNotBlank()) { "Capability or resource is required" }
         val now = System.currentTimeMillis()
@@ -180,21 +191,22 @@ class NetworkRepository(private val dao: NetworkDao) {
      * Sends a note filed against the wrong person, and everything it created,
      * to the right one.
      */
-    suspend fun moveInteraction(interactionId: Long, destination: MoveDestination): MoveResult =
+    suspend fun moveInteraction(interactionId: Long, destination: MoveDestination): MoveResult = change {
         dao.moveInteraction(interactionId, destination, System.currentTimeMillis())
+    }
 
-    suspend fun deleteInteraction(item: InteractionEntity) {
+    suspend fun deleteInteraction(item: InteractionEntity) = change {
         dao.deleteInteraction(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())
     }
 
-    suspend fun deleteNeed(item: NeedEntity) {
+    suspend fun deleteNeed(item: NeedEntity) = change {
         dao.deleteNeed(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())
     }
 
     /** Marks that the user helped with a need, or takes that back. The need stays open either way. */
-    suspend fun setNeedHelped(item: NeedEntity, helped: Boolean) {
+    suspend fun setNeedHelped(item: NeedEntity, helped: Boolean) = change {
         val now = System.currentTimeMillis()
         if (dao.setNeedHelpedAt(item.id, if (helped) now else null) == 0) throw IllegalArgumentException(NEED_GONE)
         dao.touchPerson(item.personId, now)
@@ -206,7 +218,7 @@ class NetworkRepository(private val dao: NetworkDao) {
      * Dated today either way, the same as marking a position past: the user has
      * just confirmed what state it is in.
      */
-    suspend fun setNeedActive(item: NeedEntity, active: Boolean) {
+    suspend fun setNeedActive(item: NeedEntity, active: Boolean) = change {
         val now = System.currentTimeMillis()
         val status = if (active) NeedEntity.STATUS_ACTIVE else NeedEntity.STATUS_CLOSED
         if (dao.setNeedStatus(item.id, status, now) == 0) throw IllegalArgumentException(NEED_GONE)
@@ -214,27 +226,27 @@ class NetworkRepository(private val dao: NetworkDao) {
     }
 
     /** The check-in's "still open": the need is unchanged, only re-dated. */
-    suspend fun confirmNeed(item: NeedEntity) {
+    suspend fun confirmNeed(item: NeedEntity) = change {
         val now = System.currentTimeMillis()
         if (dao.confirmNeed(item.id, now) == 0) throw IllegalArgumentException(NEED_GONE)
         dao.touchPerson(item.personId, now)
     }
 
     /** The check-in's "still there". */
-    suspend fun confirmAffiliation(item: AffiliationEntity) {
+    suspend fun confirmAffiliation(item: AffiliationEntity) = change {
         val now = System.currentTimeMillis()
         if (dao.confirmAffiliation(item.id, now) == 0) throw IllegalArgumentException(POSITION_GONE)
         dao.touchPerson(item.personId, now)
     }
 
     /** The check-in's "left": kept as a past position, dated today. */
-    suspend fun endAffiliation(item: AffiliationEntity) {
+    suspend fun endAffiliation(item: AffiliationEntity) = change {
         val now = System.currentTimeMillis()
         if (dao.endAffiliation(item.id, now) == 0) throw IllegalArgumentException(POSITION_GONE)
         dao.touchPerson(item.personId, now)
     }
 
-    suspend fun deleteCapability(item: CapabilityEntity) {
+    suspend fun deleteCapability(item: CapabilityEntity) = change {
         dao.deleteCapability(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())
     }
@@ -248,9 +260,9 @@ class NetworkRepository(private val dao: NetworkDao) {
      * thread is memory-only: by the time the report is read the message it
      * describes no longer exists anywhere.
      */
-    suspend fun recordFeedback(feedback: AiFeedbackEntity): Long {
+    suspend fun recordFeedback(feedback: AiFeedbackEntity): Long = change {
         require(feedback.label.isNotBlank()) { "Choose what went wrong" }
-        return dao.insertFeedback(
+        dao.insertFeedback(
             feedback.copy(
                 note = feedback.note.trim().take(MAX_FEEDBACK_NOTE_CHARACTERS),
                 userMessage = feedback.userMessage.take(MAX_FEEDBACK_TEXT_CHARACTERS),
@@ -260,53 +272,41 @@ class NetworkRepository(private val dao: NetworkDao) {
         )
     }
 
-    suspend fun allFeedback(): List<AiFeedbackEntity> = dao.allFeedback()
+    suspend fun allFeedback(): List<AiFeedbackEntity> = transactions.read { dao.allFeedback() }
 
-    suspend fun deleteFeedback(id: Long) = dao.deleteFeedback(id)
+    suspend fun deleteFeedback(id: Long) = change { dao.deleteFeedback(id) }
 
-    /** Puts one person in place as their file in the notes repo holds them ([NetworkDao.importPerson]); returns their id. */
-    suspend fun importPerson(
-        person: PersonEntity,
-        keepContact: Boolean,
-        interactions: List<InteractionEntity>,
-        needs: List<NeedEntity>,
-        capabilities: List<CapabilityEntity>,
-        affiliations: List<AffiliationEntity>,
-        facts: List<FactEntity>,
-    ): Long = dao.importPerson(person, keepContact, interactions, needs, capabilities, affiliations, facts)
+    suspend fun clearFeedback() = change { dao.clearFeedback() }
 
-    /** A person whose file was removed elsewhere, with their notes and records. */
-    suspend fun removePerson(id: Long) = dao.deletePersonById(id)
+    suspend fun snapshot(): NetworkSnapshot = transactions.read {
+        NetworkSnapshot(
+            people = dao.allPeople(),
+            interactions = dao.allInteractions(),
+            needs = dao.allNeeds(),
+            capabilities = dao.allCapabilities(),
+            affiliations = dao.allAffiliations(),
+            facts = dao.allFacts(),
+        )
+    }
 
-    /** The reports as the notes repo's reports file holds them. */
-    suspend fun replaceFeedback(feedback: List<AiFeedbackEntity>) = dao.replaceFeedback(feedback)
-
-    suspend fun clearFeedback() = dao.clearFeedback()
-
-    suspend fun snapshot(): NetworkSnapshot = NetworkSnapshot(
-        people = dao.allPeople(),
-        interactions = dao.allInteractions(),
-        needs = dao.allNeeds(),
-        capabilities = dao.allCapabilities(),
-        affiliations = dao.allAffiliations(),
-        facts = dao.allFacts(),
-    )
-
-    suspend fun replaceAll(snapshot: NetworkSnapshot, feedback: List<AiFeedbackEntity>) = dao.replaceAll(
-        people = snapshot.people,
-        interactions = snapshot.interactions,
-        needs = snapshot.needs,
-        capabilities = snapshot.capabilities,
-        affiliations = snapshot.affiliations,
-        facts = snapshot.facts,
-        feedback = feedback,
-    )
+    /** Every record and report at once, as Network App's move into Notes hands them over. */
+    suspend fun replaceAll(snapshot: NetworkSnapshot, feedback: List<AiFeedbackEntity>) = change {
+        dao.replaceAll(
+            people = snapshot.people,
+            interactions = snapshot.interactions,
+            needs = snapshot.needs,
+            capabilities = snapshot.capabilities,
+            affiliations = snapshot.affiliations,
+            facts = snapshot.facts,
+            feedback = feedback,
+        )
+    }
 
     companion object {
         private const val NEED_GONE = "That need no longer exists"
         private const val POSITION_GONE = "That position no longer exists"
 
-        /** Caps so one enormous note cannot bloat the database or a report. */
+        /** Caps so one enormous note cannot bloat the people's files or a report. */
         const val MAX_FEEDBACK_NOTE_CHARACTERS = 1_000
         const val MAX_FEEDBACK_TEXT_CHARACTERS = 4_000
         const val MAX_FEEDBACK_DETAIL_CHARACTERS = 8_000

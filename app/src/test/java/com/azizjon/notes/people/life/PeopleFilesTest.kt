@@ -104,18 +104,18 @@ class PeopleFilesTest {
         val names = mapOf("people/dana-whitfield-12.json" to "Dana Whitfield", "people/priya-raman-3.json" to "Priya Raman")
         assertEquals(
             "People: Dana Whitfield, Priya Raman",
-            PeopleInLife.commitMessage(mapOf("people/dana-whitfield-12.json" to "x", "people/priya-raman-3.json" to "y"), names),
+            PeopleStore.commitMessage(mapOf("people/dana-whitfield-12.json" to "x", "people/priya-raman-3.json" to "y"), names),
         )
         assertEquals(
             "People: reports, removed tomas-reyes-4",
-            PeopleInLife.commitMessage(mapOf("people/tomas-reyes-4.json" to null, "people/reports.json" to "z"), names),
+            PeopleStore.commitMessage(mapOf("people/tomas-reyes-4.json" to null, "people/reports.json" to "z"), names),
         )
         val many = (1..5).associate { "people/p-$it.json" to "x" }
-        assertEquals("People: p-1, p-2, p-3, and 2 more", PeopleInLife.commitMessage(many, emptyMap()))
+        assertEquals("People: p-1, p-2, p-3, and 2 more", PeopleStore.commitMessage(many, emptyMap()))
         // A rename and an agent's new person, now under their own names: neither is a removal.
         assertEquals(
             "People: Dana Whitfield-Kim, Jordan Kim",
-            PeopleInLife.commitMessage(
+            PeopleStore.commitMessage(
                 mapOf(
                     "people/dana-whitfield-12.json" to null, "people/dana-whitfield-kim-12.json" to "x",
                     "people/jordan-kim-new.json" to null, "people/jordan-kim-13.json" to "y",
@@ -126,20 +126,16 @@ class PeopleFilesTest {
     }
 
     @Test
-    fun onlyPeopleWhoAreGoneCountAsRemoved() {
+    fun aFilesIdIsTheNumberAtTheEndOfItsName() {
         assertEquals(12L, PeopleFiles.idOf("people/dana-whitfield-12.json"))
         assertEquals(7L, PeopleFiles.idOf("people/person-7.json"))
         assertEquals(null, PeopleFiles.idOf("people/notes.json"))
-        // Dana was renamed (her old file is stale, but she is still there); Tomas was deleted.
-        val stale = setOf("people/dana-whitfield-12.json", "people/tomas-reyes-4.json", "people/notes.json")
-        assertEquals(2, PeopleInLife.gone(stale, ids = setOf(12L, 7L)))
-        // A new naming rule renames everyone at once, and nobody is gone.
-        assertEquals(0, PeopleInLife.gone((1L..40L).map { "people/old-name-$it.json" }.toSet(), ids = (1L..40L).toSet()))
+        assertEquals(null, PeopleFiles.idOf("people/jordan-kim-new.json"))
     }
 
     @Test
     fun aDraftsNameSaysWhenItWasQueued() {
-        assertEquals(1_764_360_930_000L, PeopleInLife.queuedAt("20251128T201530Z-1a2b3c4d"))
-        assertEquals(null, PeopleInLife.queuedAt("not-a-time"))
+        assertEquals(1_764_360_930_000L, PeopleDrafts.queuedAt("20251128T201530Z-1a2b3c4d"))
+        assertEquals(null, PeopleDrafts.queuedAt("not-a-time"))
     }
 }

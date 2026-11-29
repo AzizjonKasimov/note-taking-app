@@ -6,7 +6,7 @@ import org.json.JSONObject
 class PeopleDataException(message: String) : Exception(message)
 
 /**
- * Everything People keeps that leaves the phone's database: the records, and reported assistant
+ * Everything People keeps in its files: the records, and reported assistant
  * answers beside them. Reports never go inside a [NetworkSnapshot], which the screens and the
  * assistant are built from.
  */
