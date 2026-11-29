@@ -73,7 +73,7 @@ fun FeedbackDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "The report is stored on this phone with a copy of the message and the response. It leaves the phone only inside your next encrypted backup. Contact values are never copied into a report.",
+                    "The report is kept with your people in your notes repo (people/reports.json), with a copy of the message and the response. It never goes to the assistant, and contact details are never copied into it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

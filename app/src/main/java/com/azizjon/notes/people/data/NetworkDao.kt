@@ -324,6 +324,90 @@ abstract class NetworkDao {
         return MergeResult(keptName = keep.name, mergedName = merge.name, movedRows = moved)
     }
 
+    @Query("SELECT * FROM interactions WHERE personId = :personId")
+    abstract suspend fun interactionsOf(personId: Long): List<InteractionEntity>
+
+    @Query("SELECT * FROM needs WHERE personId = :personId")
+    abstract suspend fun needsOf(personId: Long): List<NeedEntity>
+
+    @Query("SELECT * FROM capabilities WHERE personId = :personId")
+    abstract suspend fun capabilitiesOf(personId: Long): List<CapabilityEntity>
+
+    @Query("SELECT * FROM affiliations WHERE personId = :personId")
+    abstract suspend fun affiliationsOf(personId: Long): List<AffiliationEntity>
+
+    @Query("SELECT * FROM facts WHERE personId = :personId")
+    abstract suspend fun factsOf(personId: Long): List<FactEntity>
+
+    /**
+     * Puts one person's records in place as their file in the notes repo holds them (Notes 2.7, where
+     * the files are People's master copy and agents on the PC change them too): the person, and of
+     * each kind of record exactly the file's, matched by id. A record with id 0 is new and gets one;
+     * a record the file no longer has is deleted. [keepContact] keeps the phone's contact value, for
+     * a file without one. Returns the person's id.
+     */
+    @Transaction
+    open suspend fun importPerson(
+        person: PersonEntity,
+        keepContact: Boolean,
+        interactions: List<InteractionEntity>,
+        needs: List<NeedEntity>,
+        capabilities: List<CapabilityEntity>,
+        affiliations: List<AffiliationEntity>,
+        facts: List<FactEntity>,
+    ): Long {
+        val existing = if (person.id > 0) person(person.id) else null
+        val id = if (existing != null) {
+            updatePerson(person.copy(contact = if (keepContact) existing.contact else person.contact))
+            person.id
+        } else {
+            insertPerson(person.copy(contact = if (keepContact) "" else person.contact))
+        }
+        if (person.isSelf) clearOtherSelfRecords(id)
+
+        // Notes first: the other records may name one as where they came from.
+        val notes = importRows(interactionsOf(id).map { it.id }, interactions.map { it.copy(personId = id) }, { it.id }, ::interaction, ::updateInteraction, ::insertInteraction, ::deleteInteraction)
+        fun source(row: Long?): Long? = row?.takeIf { it in notes }
+        importRows(needsOf(id).map { it.id }, needs.map { it.copy(personId = id, sourceInteractionId = source(it.sourceInteractionId)) }, { it.id }, ::need, ::updateNeed, ::insertNeed, ::deleteNeed)
+        importRows(capabilitiesOf(id).map { it.id }, capabilities.map { it.copy(personId = id, sourceInteractionId = source(it.sourceInteractionId)) }, { it.id }, ::capability, ::updateCapability, ::insertCapability, ::deleteCapability)
+        importRows(affiliationsOf(id).map { it.id }, affiliations.map { it.copy(personId = id, sourceInteractionId = source(it.sourceInteractionId)) }, { it.id }, ::affiliation, ::saveAffiliation, ::insertAffiliation, ::deleteAffiliation)
+        importRows(factsOf(id).map { it.id }, facts.map { it.copy(personId = id, sourceInteractionId = source(it.sourceInteractionId)) }, { it.id }, ::fact, ::updateFact, ::insertFact, ::deleteFact)
+        return id
+    }
+
+    /**
+     * Makes a person's rows of one kind exactly [rows]: an id the table has is updated (moving it
+     * here if it was someone else's), an id it lacks is inserted with that id, a 0 is inserted new,
+     * and the person's rows not among them are deleted. Returns the ids the person has now.
+     */
+    private suspend fun <T> importRows(
+        current: List<Long>,
+        rows: List<T>,
+        idOf: (T) -> Long,
+        find: suspend (Long) -> T?,
+        update: suspend (T) -> Unit,
+        insert: suspend (T) -> Long,
+        delete: suspend (Long) -> Unit,
+    ): Set<Long> {
+        val kept = LinkedHashSet<Long>()
+        for (row in rows) {
+            val rowId = idOf(row)
+            kept += when {
+                rowId > 0 && find(rowId) != null -> rowId.also { update(row) }
+                else -> insert(row)
+            }
+        }
+        current.filterNot { it in kept }.forEach { delete(it) }
+        return kept
+    }
+
+    /** Puts the reports in place as the notes repo's reports file holds them. */
+    @Transaction
+    open suspend fun replaceFeedback(feedback: List<AiFeedbackEntity>) {
+        clearFeedback()
+        feedback.forEach { insertFeedback(it) }
+    }
+
     @Query("SELECT * FROM ai_feedback ORDER BY createdAt DESC, id DESC")
     abstract fun observeFeedback(): Flow<List<AiFeedbackEntity>>
 

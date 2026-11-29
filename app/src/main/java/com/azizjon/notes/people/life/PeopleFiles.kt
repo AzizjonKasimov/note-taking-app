@@ -15,21 +15,19 @@ import org.json.JSONObject
 /**
  * People's records as files in the notes repo (life): one JSON file per person in `people/`, named
  * after them, and the reported answers in `people/reports.json` (the user's decision of 2026-11-28,
- * in place of Network App's encrypted backup). The phone writes them from its own records a few
- * seconds after each change, so they are a copy: an edit made in a file is lost at the next save.
- * They are read back only into a phone whose People is empty.
+ * in place of Network App's encrypted backup). From Notes 2.7 they are People's master copy (the
+ * user's decision of 2026-11-29): the phone writes them a few seconds after each change, agents on
+ * the PC may change them too, and the phone takes their changes in after each sync ([PeopleInLife],
+ * [PeopleMerge]). They hold everything, contact values too (also the user's choice that day: the
+ * repo is private), so git can bring back anything.
  *
- * Each record is one line, so git keeps a small change for each save and the files stay readable.
- * Contact values stay on the phone and are never written here.
+ * Each record is one line, so git keeps a small change for each save, merges changes to different
+ * records, and the files stay readable.
  */
 object PeopleFiles {
     const val FOLDER = "people"
     const val DRAFTS = "$FOLDER/drafts"
     const val REPORTS = "$FOLDER/reports.json"
-
-    private const val PERSON_FORMAT = "notes-people-person"
-    private const val REPORTS_FORMAT = "notes-people-reports"
-    private const val VERSION = 1
 
     /** Long enough to tell people apart by their file's name; the id keeps every name unique. */
     private const val MAX_NAME = 40
@@ -66,38 +64,24 @@ object PeopleFiles {
     fun idOf(path: String): Long? =
         path.substringAfterLast('/').removeSuffix(".json").substringAfterLast('-').toLongOrNull()
 
-    private fun personFile(person: PersonEntity, snapshot: NetworkSnapshot): String {
+    /** One person's file, as the phone writes it from its records (notes newest first, as a reader wants them). */
+    fun personFile(person: PersonEntity, snapshot: NetworkSnapshot): String {
         val id = person.id
-        val sections = listOf(
-            "affiliations" to snapshot.affiliations.filter { it.personId == id }.sortedBy { it.id }.map(PeopleJson::affiliation),
-            // Newest first, as a reader wants them.
-            "interactions" to snapshot.interactions.filter { it.personId == id }
-                .sortedWith(compareByDescending<InteractionEntity> { it.occurredAt }.thenByDescending { it.id })
-                .map(PeopleJson::interaction),
-            "needs" to snapshot.needs.filter { it.personId == id }.sortedBy { it.id }.map(PeopleJson::need),
-            "capabilities" to snapshot.capabilities.filter { it.personId == id }.sortedBy { it.id }.map(PeopleJson::capability),
-            "facts" to snapshot.facts.filter { it.personId == id }.sortedBy { it.id }.map(PeopleJson::fact),
+        val sections = mapOf(
+            "affiliations" to snapshot.affiliations.filter { it.personId == id }.map(PeopleJson::affiliation),
+            "interactions" to snapshot.interactions.filter { it.personId == id }.map(PeopleJson::interaction),
+            "needs" to snapshot.needs.filter { it.personId == id }.map(PeopleJson::need),
+            "capabilities" to snapshot.capabilities.filter { it.personId == id }.map(PeopleJson::capability),
+            "facts" to snapshot.facts.filter { it.personId == id }.map(PeopleJson::fact),
         )
-        return buildString {
-            append("{\"format\":\"$PERSON_FORMAT\",\"version\":$VERSION,\"schemaVersion\":${PeopleJson.SCHEMA_VERSION},\n")
-            append("\"person\":").append(PeopleJson.person(person, withContact = false).toString())
-            sections.forEach { (name, items) -> append(",\n\"").append(name).append("\":").append(lines(items)) }
-            append("\n}\n")
-        }
+        return PeopleMerge.write(PeopleJson.person(person, withContact = true), sections, PeopleJson.SCHEMA_VERSION)
     }
 
-    private fun reportsFile(feedback: List<AiFeedbackEntity>): String = buildString {
-        append("{\"format\":\"$REPORTS_FORMAT\",\"version\":$VERSION,\n\"reports\":")
-        append(lines(feedback.sortedBy { it.id }.map(PeopleJson::feedback)))
-        append("\n}\n")
-    }
-
-    private fun lines(items: List<JSONObject>): String =
-        if (items.isEmpty()) "[]" else items.joinToString(",\n", prefix = "[\n", postfix = "\n]") { it.toString() }
+    fun reportsFile(feedback: List<AiFeedbackEntity>): String = PeopleMerge.writeReports(feedback.map(PeopleJson::feedback))
 
     /**
      * The folder's files ([files] by path, people's and the reports) read back into one payload,
-     * checked as a whole. Contact values are not in them, so the people come back without one.
+     * checked as a whole, for a People that is still empty.
      */
     fun read(files: Map<String, String>): PeoplePayload {
         val people = mutableListOf<PersonEntity>()
@@ -108,11 +92,11 @@ object PeopleFiles {
             val json = runCatching { JSONObject(text) }.getOrElse { throw PeopleDataException("$path is not readable.") }
             when {
                 path == REPORTS -> {
-                    require(json, REPORTS_FORMAT, path)
+                    require(json, PeopleMerge.REPORTS_FORMAT, path)
                     feedback = json.getJSONArray("reports").mapObjects(PeopleJson::readFeedback)
                 }
                 isPersonFile(path) -> {
-                    require(json, PERSON_FORMAT, path)
+                    require(json, PeopleMerge.PERSON_FORMAT, path)
                     people += PeopleJson.readPerson(json.getJSONObject("person"))
                     snapshot = snapshot.copy(
                         affiliations = snapshot.affiliations + json.getJSONArray("affiliations").mapObjects(PeopleJson::readAffiliation),
@@ -128,7 +112,7 @@ object PeopleFiles {
     }
 
     private fun require(json: JSONObject, format: String, path: String) {
-        if (json.optString("format") != format || json.optInt("version") != VERSION) {
+        if (json.optString("format") != format || json.optInt("version") != PeopleMerge.VERSION) {
             throw PeopleDataException("$path was written by a Notes that this one does not know.")
         }
     }

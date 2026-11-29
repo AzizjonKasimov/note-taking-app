@@ -168,6 +168,12 @@ class MemoryNetworkDao : NetworkDao() {
     override suspend fun allAffiliations(): List<AffiliationEntity> = affiliations.values.toList()
     override suspend fun allFacts(): List<FactEntity> = facts.values.toList()
 
+    override suspend fun interactionsOf(personId: Long): List<InteractionEntity> = notes.values.filter { it.personId == personId }
+    override suspend fun needsOf(personId: Long): List<NeedEntity> = needs.values.filter { it.personId == personId }
+    override suspend fun capabilitiesOf(personId: Long): List<CapabilityEntity> = capabilities.values.filter { it.personId == personId }
+    override suspend fun affiliationsOf(personId: Long): List<AffiliationEntity> = affiliations.values.filter { it.personId == personId }
+    override suspend fun factsOf(personId: Long): List<FactEntity> = facts.values.filter { it.personId == personId }
+
     override suspend fun countOwnedRows(personId: Long): Int =
         notes.values.count { it.personId == personId } + needs.values.count { it.personId == personId } +
             capabilities.values.count { it.personId == personId } + affiliations.values.count { it.personId == personId } +

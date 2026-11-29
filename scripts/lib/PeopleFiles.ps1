@@ -21,12 +21,21 @@ function Test-LifePeople {
     $null -ne (Get-ChildItem -LiteralPath $Folder -Filter '*.json' -File | Where-Object Name -ne 'reports.json' | Select-Object -First 1)
 }
 
+function ConvertFrom-RecordDate {
+    <# A record's "date" (2026-11-28) as the phone reads it, noon local time in milliseconds; null if there is none. #>
+    param($Date)
+    $day = [DateTime]::MinValue
+    if (-not [DateTime]::TryParseExact("$Date".Trim(), 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$day)) { return $null }
+    [DateTimeOffset]::new($day.AddHours(12)).ToUnixTimeMilliseconds()
+}
+
 function Get-PeopleFromLife {
     <#
     Reads every person's file into one object shaped like Network App's backup content
     (people, interactions, needs, capabilities, affiliations, facts), which
-    Invoke-NetworkLookup prints from. Contact values are not in the files, and the
-    assistant's reports (reports.json) are not read.
+    Invoke-NetworkLookup prints from. The files hold contact values since Notes 2.7, which the
+    lookup never prints (only whether one is saved), and the assistant's reports (reports.json)
+    are not read.
     #>
     param([Parameter(Mandatory)][string]$Folder)
     $people = [System.Collections.Generic.List[object]]::new()
@@ -35,16 +44,32 @@ function Get-PeopleFromLife {
     foreach ($name in 'interactions', 'needs', 'capabilities', 'affiliations', 'facts') {
         $lists[$name] = [System.Collections.Generic.List[object]]::new()
     }
+    $unsaved = 0
     foreach ($file in Get-ChildItem -LiteralPath $Folder -Filter '*.json' -File) {
         if ($file.Name -eq 'reports.json') { continue }
         if ($file.LastWriteTimeUtc -gt $newest) { $newest = $file.LastWriteTimeUtc }
         $doc = Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8 | ConvertFrom-Json
-        if ($doc.format -ne 'notes-people-person' -or $doc.version -ne 1) {
+        if ($doc.format -ne 'notes-people-person' -or ($null -ne $doc.version -and $doc.version -ne 1)) {
             throw "$($file.Name) was written by a Notes that this script does not know. Update this checkout."
         }
-        $people.Add($doc.person)
+        # One file is one person, whose records are theirs whatever "personId" says. What an agent
+        # added since the phone's last sync has no ids yet (a new person's file, such as
+        # jordan-kim-new.json, or a new record) and may give its day as "date": both show as they
+        # will once the phone has taken them in.
+        $person = $doc.person
+        if ($null -eq $person.id) { $unsaved--; $person | Add-Member -NotePropertyName id -NotePropertyValue $unsaved -Force }
+        $people.Add($person)
         foreach ($name in @($lists.Keys)) {
-            foreach ($item in @($doc.$name)) { if ($null -ne $item) { $lists[$name].Add($item) } }
+            $time = if ($name -eq 'interactions') { 'occurredAt' } else { 'lastConfirmedAt' }
+            foreach ($item in @($doc.$name)) {
+                if ($null -eq $item) { continue }
+                $item | Add-Member -NotePropertyName personId -NotePropertyValue $person.id -Force
+                if ($null -eq $item.$time) { $item | Add-Member -NotePropertyName $time -NotePropertyValue (ConvertFrom-RecordDate $item.date) -Force }
+                # What the phone assumes where an agent left it out: a need is open, a position current.
+                if ($name -eq 'needs' -and $null -eq $item.status) { $item | Add-Member -NotePropertyName status -NotePropertyValue 'active' -Force }
+                if ($name -eq 'affiliations' -and $null -eq $item.current) { $item | Add-Member -NotePropertyName current -NotePropertyValue $true -Force }
+                $lists[$name].Add($item)
+            }
         }
     }
     [pscustomobject]@{

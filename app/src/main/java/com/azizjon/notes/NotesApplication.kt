@@ -20,6 +20,7 @@ import com.azizjon.notes.people.ai.carryOut
 import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.RowChange
 import com.azizjon.notes.people.feedback.installedAppVersion
+import com.azizjon.notes.people.life.PeopleMerge
 import com.azizjon.notes.data.ActiveEditorSessionStore
 import com.azizjon.notes.data.NotebookImageStore
 import com.azizjon.notes.life.Connection
@@ -50,7 +51,8 @@ class NotesApplication : Application() {
     val activeEditorSessionStore: ActiveEditorSessionStore by lazy { ActiveEditorSessionStore(this) }
     val notebookImageStore: NotebookImageStore by lazy { NotebookImageStore(this) }
     val folderAppearance: FolderAppearanceStore by lazy { FolderAppearanceStore(this) }
-    val life: LifeRepository by lazy { LifeRepository(this, appScope) }
+    /** The notes repo; People's files in it merge record by record in a sync (2.7). */
+    val life: LifeRepository by lazy { LifeRepository(this, appScope, PeopleMerge.fileMerger) }
     val reminders: Reminders by lazy { Reminders(this, life) }
 
     /** The AI gateway's key, which the user enters in Settings. */
@@ -136,6 +138,9 @@ class NotesApplication : Application() {
         if (life.isCloned()) SyncWorker.schedulePeriodic(this)
         // Re-creates People's evening check-in if its schedule was ever lost; leaves a live one alone.
         EveningCheckin.schedule(this, people.checkinSettings.state, replace = false)
+        // From 2.7 People's files are its master copy: after each sync, People takes in what changed
+        // in them elsewhere, whether or not a People screen is open.
+        people.saver
         // The reminders' alarms follow the connection: set once the repo is on the phone, gone without it.
         appScope.launch {
             life.connection.collect { state ->

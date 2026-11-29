@@ -81,7 +81,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             Text("Saved in your notes repo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
-                "A few seconds after each change, this phone writes your people into the people folder of your notes repo, one file for each person, and the next sync sends them to GitHub. They are a copy: change people here, not in those files. Contact values stay only on this phone.",
+                "Your people live in the people folder of your notes repo, one file for each person, contact details included. A few seconds after each change here, this phone writes their file, and the next sync sends it to GitHub. Agents on your PC may change the files too: after each sync, this phone takes in what changed, and where both changed one person it keeps both changes, or the file's where they clash. Git keeps every version.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             SaveCard(
@@ -177,6 +177,7 @@ private fun SaveCard(
                 )
                 if (status.lastSavedAt > 0) Text("Last saved: ${formatTimestamp(status.lastSavedAt)}", style = MaterialTheme.typography.bodySmall)
                 if (status.lastError.isNotBlank()) Text(status.lastError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                state.lastTakeIn?.let { Text("From elsewhere: $it.", style = MaterialTheme.typography.bodySmall) }
                 state.folderPeople?.let { Text("The people folder holds ${if (it == 1) "1 person's file" else "$it people's files"}.", style = MaterialTheme.typography.bodySmall) }
                 Button(enabled = !state.busy && peopleCount > 0, onClick = onSaveNow, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.busy) "Working…" else "Save now")
@@ -191,7 +192,7 @@ private fun SaveCard(
                 val inFolder = state.folderPeople ?: 0
                 Text(
                     if (inFolder > 0) {
-                        "Your notes repo holds ${peopleCount(inFolder)}. Load them here, as on a new phone. Contact values are not in the files, so they stay empty."
+                        "Your notes repo holds ${peopleCount(inFolder)}. They come in by themselves after the next sync; or load them now, as on a new phone."
                     } else {
                         "To bring your people over from Network App, open Network App and tap \"Move to Notes\". It hands everything to Notes on this phone."
                     },

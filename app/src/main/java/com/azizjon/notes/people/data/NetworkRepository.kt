@@ -264,6 +264,23 @@ class NetworkRepository(private val dao: NetworkDao) {
 
     suspend fun deleteFeedback(id: Long) = dao.deleteFeedback(id)
 
+    /** Puts one person in place as their file in the notes repo holds them ([NetworkDao.importPerson]); returns their id. */
+    suspend fun importPerson(
+        person: PersonEntity,
+        keepContact: Boolean,
+        interactions: List<InteractionEntity>,
+        needs: List<NeedEntity>,
+        capabilities: List<CapabilityEntity>,
+        affiliations: List<AffiliationEntity>,
+        facts: List<FactEntity>,
+    ): Long = dao.importPerson(person, keepContact, interactions, needs, capabilities, affiliations, facts)
+
+    /** A person whose file was removed elsewhere, with their notes and records. */
+    suspend fun removePerson(id: Long) = dao.deletePersonById(id)
+
+    /** The reports as the notes repo's reports file holds them. */
+    suspend fun replaceFeedback(feedback: List<AiFeedbackEntity>) = dao.replaceFeedback(feedback)
+
     suspend fun clearFeedback() = dao.clearFeedback()
 
     suspend fun snapshot(): NetworkSnapshot = NetworkSnapshot(

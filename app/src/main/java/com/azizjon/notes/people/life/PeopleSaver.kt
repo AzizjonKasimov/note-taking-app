@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,23 +25,48 @@ data class SaveUiState(
     val busy: Boolean = false,
     /** How many people's files the last save would have removed, when it was held back for that; 0 otherwise. */
     val removalsWaiting: Int = 0,
+    /** What the last look took in of changes made to the files elsewhere, in one line; null when nothing. */
+    val lastTakeIn: String? = null,
 )
 
 /**
  * Saves People's records to the notes repo's people folder ([PeopleInLife.save]) a moment after
  * they change, for the whole app: the People tab changes records, and so does the assistant in the
- * Today box (from Notes 2.6), whose turns go on while no People screen is open.
+ * Today box (from Notes 2.6), whose turns go on while no People screen is open. After each sync it
+ * takes in what changed in the files elsewhere ([PeopleInLife.takeInChanges], from 2.7, when the
+ * files became the master copy).
  */
 class PeopleSaver(
     private val peopleInLife: PeopleInLife,
     private val saveStore: PeopleSaveState,
     private val scope: CoroutineScope,
+    /** When the notes repo last synced, so each sync is followed by a look at the people folder. */
+    syncs: Flow<Long>,
 ) {
     private val _state = MutableStateFlow(SaveUiState(saveStore.status, peopleInLife.owns))
     val state: StateFlow<SaveUiState> = _state.asStateFlow()
 
     private val saving = Mutex()
     private var job: Job? = null
+
+    init {
+        scope.launch { syncs.distinctUntilChanged().collect { takeIn() } }
+    }
+
+    /** Takes in the changes made to the people folder elsewhere, and saves when that leaves files to put back. */
+    fun takeIn() {
+        scope.launch {
+            val took = runCatching { peopleInLife.takeInChanges() }.getOrNull() ?: return@launch
+            if (took.anything) {
+                _state.update { it.copy(lastTakeIn = took.describe()) }
+                refreshFolderPeople()
+            }
+            if (took.saveDue || saveStore.status.saveNeeded) {
+                markDue()
+                schedule()
+            }
+        }
+    }
 
     /** Marks a save due before a change, so one happens even if the app dies before it. */
     fun markDue() {
@@ -85,12 +111,13 @@ class PeopleSaver(
         saveStore.markAttemptStarted()
         refresh()
         try {
-            val people = peopleInLife.save(allowRemovals)
-            saveStore.markSaved()
+            val saved = peopleInLife.save(allowRemovals)
+            // Files changed elsewhere meanwhile wait for the next look, and this save stays due.
+            if (saved.complete) saveStore.markSaved() else saveStore.markSaveNeeded()
             _state.update { it.copy(removalsWaiting = 0) }
             refresh()
             refreshFolderPeople()
-            "Saved $people people to your notes repo"
+            "Saved ${saved.people} people to your notes repo"
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

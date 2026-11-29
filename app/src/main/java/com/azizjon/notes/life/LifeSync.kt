@@ -66,6 +66,19 @@ data class SyncOutcome(
 class SyncException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
+ * Merges a file that both sides changed in a way of its own, as People's JSON files are merged
+ * record by record (Notes 2.7); null leaves the file to [TextMerge]'s line merge. It must not fail
+ * where it can return null instead, and its result counts as merged without a clash.
+ */
+fun interface FileMerger {
+    fun merge(path: String, base: ByteArray?, phone: ByteArray, other: ByteArray): ByteArray?
+
+    companion object {
+        val NONE = FileMerger { _, _, _, _ -> null }
+    }
+}
+
+/**
  * Keeps a clone of the life repo in step with GitHub: commits the phone's edits, takes in GitHub's,
  * and pushes. It never force-pushes and never drops an edit:
  *
@@ -90,6 +103,8 @@ class LifeSync(
      * the network, so the app can open and save notes while a slow fetch or push runs.
      */
     private val treeLock: Lock = ReentrantLock(),
+    /** Merges the files that have a merge of their own; the rest are merged line by line. */
+    private val merger: FileMerger = FileMerger.NONE,
 ) {
 
     /** One sync. Only one may run at a time per working tree (the caller sees to that). */
@@ -281,7 +296,7 @@ class LifeSync(
                             p == null -> o // deleted on the phone, edited on the PC: keep the edit
                             o == null -> p // deleted on the PC, edited on the phone: keep the edit
                             else -> {
-                                val merged = mergeFile(reader, inserter, b, p, o)
+                                val merged = mergeFile(reader, inserter, path, b, p, o)
                                 if (merged != null) {
                                     if (merged.second) conflicts += path
                                     merged.first
@@ -323,6 +338,7 @@ class LifeSync(
     private fun mergeFile(
         reader: ObjectReader,
         inserter: ObjectInserter,
+        path: String,
         base: Side?,
         phone: Side,
         other: Side,
@@ -336,10 +352,13 @@ class LifeSync(
         ) {
             return null
         }
-        val merged = TextMerge.merge(baseBytes, phoneBytes, otherBytes)
-        val id = inserter.insert(Constants.OBJ_BLOB, merged.bytes)
         // A mode change on one side wins (such as a script made executable).
         val mode = if (base != null && phone.mode == base.mode) other.mode else phone.mode
+        merger.merge(path, baseBytes, phoneBytes, otherBytes)?.let { bytes ->
+            return Side(mode, inserter.insert(Constants.OBJ_BLOB, bytes)) to false
+        }
+        val merged = TextMerge.merge(baseBytes, phoneBytes, otherBytes)
+        val id = inserter.insert(Constants.OBJ_BLOB, merged.bytes)
         return Side(mode, id) to merged.conflicted
     }
 

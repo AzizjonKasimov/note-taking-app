@@ -161,12 +161,12 @@ try {
     Check 'shows the owner''s own profile' ($me.Contains('== Synthetic Me (you)') -and $me.Contains('Find speakers for a synthetic meetup'))
 
     Write-Host '==> The notes repo''s people folder' -ForegroundColor Cyan
-    # The files Notes' People writes (PeopleFiles.kt): one per person, without contact values, and the reports.
+    # The files Notes' People writes (PeopleFiles.kt): one per person, with contact values since 2.7, and the reports.
     New-Item -ItemType Directory -Path $folderPath | Out-Null
     foreach ($person in $people) {
         $id = $person.id
         $own = [ordered]@{}
-        foreach ($key in $person.Keys) { if ($key -ne 'contact') { $own[$key] = $person[$key] } }
+        foreach ($key in $person.Keys) { $own[$key] = $person[$key] }
         $doc = [ordered]@{
             format         = 'notes-people-person'
             version        = 1
@@ -189,8 +189,26 @@ try {
     $fileSara = Lookup @{ Name = @('Synthetic Sara') }
     Check 'says it read the people folder' ($fileSara.Contains("Read from the notes repo's people folder"))
     Check 'shows the same profile from the files' ($fileSara.Contains('Synthetic designer at Example Labs (current') -and $fileSara.Contains('Notes, newest first (10 of 12; add -AllNotes for the rest)'))
-    Check 'has no contact value in the files' ($fileSara.Contains('Contact saved: no'))
+    Check 'says a contact in the files is saved without showing it' ($fileSara.Contains('Contact saved: yes'))
     Check 'searches the files' ((Lookup @{ Search = 'robotics' }).Contains('== Synthetic Kim A'))
+
+    # What an agent adds before the phone's next sync (Notes 2.7): a new person's file without ids,
+    # and a record without an id in a person's file, each with its day as "date".
+    @'
+{"format": "notes-people-person", "version": 1,
+ "person": {"name": "Synthetic Newcomer", "location": "Synthetic Town"},
+ "interactions": [{"note": "Met Synthetic Newcomer at a synthetic meetup.", "date": "2026-11-28", "origin": "assistant"}],
+ "needs": [{"text": "Synthetic Newcomer needs a synthetic designer.", "date": "2026-11-28"}]}
+'@ | Set-Content -LiteralPath (Join-Path $folderPath 'synthetic-newcomer-new.json') -Encoding utf8NoBOM
+    $saraFile = Join-Path $folderPath 'person-2.json'
+    $saraDoc = Get-Content -LiteralPath $saraFile -Raw | ConvertFrom-Json
+    $saraDoc.facts = @($saraDoc.facts) + [pscustomobject]@{ text = 'Synthetic Sara started a synthetic pottery course.'; date = '2026-11-27' }
+    $saraDoc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $saraFile -Encoding utf8NoBOM
+    $script:decrypted = Get-PeopleFromLife -Folder $folderPath
+    $newcomer = Lookup @{ Name = @('Synthetic Newcomer') }
+    Check 'shows a new person an agent added, with their records and days' ($newcomer.Contains('== Synthetic Newcomer') -and $newcomer.Contains('2026-11-28, saved by the Assistant: Met Synthetic Newcomer') -and $newcomer.Contains('[open] Synthetic Newcomer needs a synthetic designer. (confirmed 2026-11-28)'))
+    Check 'shows a record an agent added without an id' ((Lookup @{ Name = @('Synthetic Sara') }).Contains('Synthetic Sara started a synthetic pottery course. (confirmed 2026-11-27)'))
+    Check 'keeps an agent''s new records on their own person' (-not (Lookup @{ Name = @('Synthetic Kim A') }).Contains('Newcomer') -and -not $newcomer.Contains('pottery'))
 
     Write-Host '==> Never printed' -ForegroundColor Cyan
     $printed = $everything.ToString()

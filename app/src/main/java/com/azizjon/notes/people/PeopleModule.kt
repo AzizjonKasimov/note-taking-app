@@ -1,7 +1,14 @@
 package com.azizjon.notes.people
 
 import android.app.Application
+import com.azizjon.notes.BuildConfig
+import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.life.LifeRepository
+import com.azizjon.notes.life.NoteFiles
+import com.azizjon.notes.people.life.PeopleBase
+import com.azizjon.notes.people.life.PeopleRepo
+import java.io.File
+import kotlinx.coroutines.flow.map
 import com.azizjon.notes.people.ai.CaptureDraftStore
 import com.azizjon.notes.people.checkin.CheckinRepository
 import com.azizjon.notes.people.checkin.CheckinSettings
@@ -39,8 +46,21 @@ class PeopleModule(
     }
     val assistantStore: AssistantStore by lazy { AssistantStore(NetworkDatabase.get(context)) }
     val saveState: PeopleSaveState by lazy { PeopleSaveState(context) }
-    val peopleInLife: PeopleInLife by lazy { PeopleInLife(life, repository, saveState) }
-    val saver: PeopleSaver by lazy { PeopleSaver(peopleInLife, saveState, appScope) }
+    val peopleInLife: PeopleInLife by lazy {
+        val repo = object : PeopleRepo {
+            override fun isCloned(): Boolean = life.isCloned()
+            override suspend fun <T> readTree(block: (NoteFiles) -> T): T = life.readTree(block)
+            override suspend fun commitEdit(edit: (read: (String) -> String?) -> FileEdit?): Set<String> = life.commitEdit(edit)
+            override suspend fun isPrivateOnGitHub(): Boolean? = life.isPrivateOnGitHub()
+        }
+        PeopleInLife(
+            life = repo,
+            repository = repository,
+            base = PeopleBase(File(context.noBackupFilesDir, "people-base")),
+            ownsFolder = { !BuildConfig.DEBUG || saveState.testBuildOwnsFolder },
+        )
+    }
+    val saver: PeopleSaver by lazy { PeopleSaver(peopleInLife, saveState, appScope, life.sync.map { it.lastSyncAt }) }
     val drafts: PcDrafts by lazy { PcDrafts(peopleInLife, appScope, life) }
     val captureDraftStore: CaptureDraftStore by lazy { CaptureDraftStore(context) }
     val checkinSettings: CheckinSettings by lazy { CheckinSettings(context) }

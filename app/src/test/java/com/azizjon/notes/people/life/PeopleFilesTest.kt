@@ -50,10 +50,11 @@ class PeopleFilesTest {
     }
 
     @Test
-    fun everythingButContactValuesComesBack() {
+    fun everythingComesBackContactValuesToo() {
         val back = PeopleFiles.read(PeopleFiles.files(payload))
 
-        assertEquals(payload.snapshot.people.map { it.copy(contact = "") }.sortedBy { it.id }, back.snapshot.people)
+        // From 2.7 the files are People's master copy, so they hold contact values too.
+        assertEquals(payload.snapshot.people.sortedBy { it.id }, back.snapshot.people)
         assertEquals(payload.snapshot.interactions.sortedBy { it.id }, back.snapshot.interactions.sortedBy { it.id })
         assertEquals(payload.snapshot.needs, back.snapshot.needs)
         assertEquals(payload.snapshot.capabilities, back.snapshot.capabilities)
@@ -63,11 +64,10 @@ class PeopleFilesTest {
     }
 
     @Test
-    fun noContactValueIsWrittenAndEachRecordIsOneLine() {
+    fun theContactValueIsWrittenAndEachRecordIsOneLine() {
         val dana = PeopleFiles.files(payload).getValue("people/dana-whitfield-12.json")
 
-        assertFalse(dana.contains("dana@example.test"))
-        assertFalse(JSONObject(dana).getJSONObject("person").has("contact"))
+        assertEquals("dana@example.test", JSONObject(dana).getJSONObject("person").getString("contact"))
         // One line per record: a change to one note changes one line, so git keeps a small change.
         assertTrue(dana.lines().any { it.startsWith("{\"id\":2") || it.contains("\"note\":\"Newer talk.\"") })
         // Newest note first, as a reader wants them.
@@ -112,6 +112,17 @@ class PeopleFilesTest {
         )
         val many = (1..5).associate { "people/p-$it.json" to "x" }
         assertEquals("People: p-1, p-2, p-3, and 2 more", PeopleInLife.commitMessage(many, emptyMap()))
+        // A rename and an agent's new person, now under their own names: neither is a removal.
+        assertEquals(
+            "People: Dana Whitfield-Kim, Jordan Kim",
+            PeopleInLife.commitMessage(
+                mapOf(
+                    "people/dana-whitfield-12.json" to null, "people/dana-whitfield-kim-12.json" to "x",
+                    "people/jordan-kim-new.json" to null, "people/jordan-kim-13.json" to "y",
+                ),
+                mapOf("people/dana-whitfield-kim-12.json" to "Dana Whitfield-Kim", "people/jordan-kim-13.json" to "Jordan Kim"),
+            ),
+        )
     }
 
     @Test

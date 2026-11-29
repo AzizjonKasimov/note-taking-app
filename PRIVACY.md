@@ -7,12 +7,14 @@ people alike. The rest of Notes, the notes repo, is described in the [README](RE
 
 ## Where People's data lives
 
-- In its own Room database on the phone (`people.db`), which is what counts.
-- A copy in your notes repo, which must be private on GitHub: a few seconds after each change,
-  People writes the `people/` folder, one JSON file per person and `reports.json` (below), and the
-  next sync pushes it with your notes. Contact values (phone numbers, emails) are never written
-  there; they stay on the phone. Anyone who can open your notes repo can read these files, and
-  git keeps their earlier versions in the repo's history.
+- In your notes repo, which must be private on GitHub. Since Notes 2.7 its `people/` folder is the
+  master copy: one JSON file per person, contact values (phone numbers, emails) included, and
+  `reports.json` (below). Anyone who can open your notes repo can read these files, and git keeps
+  their earlier versions in the repo's history.
+- On the phone, a working copy in People's own Room database (`people.db`). A few seconds after each
+  change there, People writes the person's file, and the next sync pushes it with your notes. After
+  each sync, People takes in what changed in the files elsewhere, such as an edit by an agent on
+  your PC (below).
 - Before saving, People asks GitHub whether the repo is private (at most once an hour) and saves
   nothing into a public repo, or while it cannot ask.
 - Android's own cloud backup and device-to-device transfer leave out every People file (its
@@ -100,12 +102,17 @@ and its people tool calls (contact values removed). Reports are saved in `people
 your notes repo and never go to the gateway. Delete one in People's settings once its fault is
 fixed.
 
-## Lookups on your PC
+## Lookups and edits on your PC
 
 `scripts/network-lookup.ps1` reads the `people/` files of your notes repo's clone on a PC and prints
 only what was asked for: one person's profile with their latest notes, or the people whose records
 hold some words (never a contact value). Whatever it prints goes to whoever runs it, including an AI
 coding agent and that agent's provider.
+
+An agent on your PC may also change a person's file and push it; the phone takes the change in after
+its next sync. To edit a file, an agent reads all of it, contact values included, so they reach that
+agent's provider too. The folder's README asks agents to look people up with the script, to open
+only the files they change, and never to copy a contact value anywhere else.
 
 ## Keys
 
@@ -118,6 +125,8 @@ passphrase of its own.
 
 Deleting a person deletes their notes and records, and the next save removes their file from your
 notes repo; earlier versions stay in the repo's git history. A save that would remove the files of
-more than five people at once waits for you to confirm it in People's settings. Taking back the
+more than five people at once waits for you to confirm it in People's settings. A person's file
+deleted elsewhere, as by an agent on your PC, removes them from the phone after its next sync; more
+than five removed at once are kept, and their files put back. Taking back the
 assistant's permission stops new requests but does not delete what the gateway's operator or
 Anthropic already received.

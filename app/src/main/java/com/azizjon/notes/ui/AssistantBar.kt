@@ -517,7 +517,7 @@ private fun ConsentDialog(onAllow: () -> Unit, onDismiss: () -> Unit) {
                     "records a message needs, and sends them through your private AI gateway to Anthropic: the notes' " +
                     "text, and people's names, positions, education, locations, relationship context, tags, profile notes, " +
                     "notes, needs, capabilities, background facts, and dates. Photos you attach go with their message and " +
-                    "are not kept. Contact values stay on this phone. It never searches the web. What it saves can be " +
+                    "are not kept. Contact details are never sent. It never searches the web. What it saves can be " +
                     "undone from its reply, and deleting or merging people always waits for you. You can take this back " +
                     "in Settings → Assistant.",
                 modifier = Modifier.verticalScroll(rememberScrollState()),

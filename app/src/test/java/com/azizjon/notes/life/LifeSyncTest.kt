@@ -51,14 +51,14 @@ class LifeSyncTest {
         root.deleteRecursively()
     }
 
-    private fun sync(hooks: SyncHooks = SyncHooks { _, _ -> }) =
-        LifeSync(phone, credentials = null, identity = { ident }, hooks = hooks).sync()
+    private fun sync(merger: FileMerger = FileMerger.NONE, hooks: SyncHooks = SyncHooks { _, _ -> }) =
+        LifeSync(phone, credentials = null, identity = { ident }, hooks = hooks, merger = merger).sync()
 
     private fun pcCommit(path: String, text: String?) {
         Git.open(pc).use { git ->
             git.pull().setFastForward(MergeCommand.FastForwardMode.FF_ONLY).call()
             val f = File(pc, path)
-            if (text == null) f.delete() else f.writeText(text)
+            if (text == null) f.delete() else f.apply { parentFile.mkdirs() }.writeText(text)
             git.add().addFilepattern(".").call()
             git.add().addFilepattern(".").setUpdate(true).call()
             git.commit().setAuthor(ident).setCommitter(ident).setMessage("PC").call()
@@ -110,6 +110,36 @@ class LifeSyncTest {
             val head = git.log().setMaxCount(1).call().single()
             assertEquals("the phone's commit sits on top of GitHub's, not beside it", 1, head.parentCount)
         }
+    }
+
+    @Test
+    fun peoplesFilesMergeRecordByRecordWhereLinesWouldClash() {
+        // One record a line: the phone changes one need, the PC the next one, on neighbouring lines,
+        // which a line merge marks as a clash. People's merge (2.7) keeps both.
+        fun need(id: Int, text: String) = """{"id":$id,"personId":12,"text":"$text","status":"active","lastConfirmedAt":20,"createdAt":20}"""
+        fun person(a: String, b: String) = "{\"format\":\"notes-people-person\",\"version\":1,\"schemaVersion\":10,\n" +
+            "\"person\":{\"id\":12,\"name\":\"Dana Whitfield\",\"createdAt\":1,\"updatedAt\":1},\n" +
+            "\"affiliations\":[],\n\"interactions\":[],\n\"needs\":[\n${need(1, a)},\n${need(2, b)}\n],\n\"capabilities\":[],\n\"facts\":[]\n}\n"
+        val path = "people/dana-whitfield-12.json"
+        val people = com.azizjon.notes.people.life.PeopleMerge.fileMerger
+        pcCommit(path, person("Needs a bookkeeper.", "Wants a mentor."))
+        sync(merger = people)
+        pcCommit(path, person("Needs a bookkeeper.", "Wants a robotics mentor."))
+        files.write(path, person("Needs a bookkeeper by March.", "Wants a mentor."))
+
+        val outcome = sync(merger = people)
+
+        assertTrue(outcome.conflicts.isEmpty())
+        pcPull()
+        val merged = File(pc, path).readText()
+        assertTrue(merged.contains("Needs a bookkeeper by March.") && merged.contains("Wants a robotics mentor."))
+        assertFalse(merged.contains("<<<<<<<"))
+        // Without it, the same edits clash.
+        assertTrue(TextMerge.merge(
+            person("Needs a bookkeeper.", "Wants a mentor.").toByteArray(),
+            person("Needs a bookkeeper by March.", "Wants a mentor.").toByteArray(),
+            person("Needs a bookkeeper.", "Wants a robotics mentor.").toByteArray(),
+        ).conflicted)
     }
 
     @Test

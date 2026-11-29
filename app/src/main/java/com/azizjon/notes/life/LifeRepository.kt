@@ -68,7 +68,12 @@ enum class SyncResult { DONE, RETRY, STOP }
  * sync, goes through here, one at a time. Before the first of them it finishes any sync that
  * Android killed halfway ([LifeSync.recover]), so nothing writes over a half-moved working tree.
  */
-class LifeRepository(private val context: Context, private val scope: CoroutineScope) {
+class LifeRepository(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    /** Merges the files that have a merge of their own in a sync, as People's files do (Notes 2.7). */
+    private val merger: FileMerger = FileMerger.NONE,
+) {
     val settings = LifeSettings(context)
     private val tokens = TokenStore(context)
     val workDir: File = File(context.noBackupFilesDir, "life")
@@ -399,7 +404,7 @@ class LifeRepository(private val context: Context, private val scope: CoroutineS
             val outcome = syncMutex.withLock {
                 withContext(Dispatchers.IO) {
                     dirtySinceSync = false
-                    LifeSync(workDir, credentials(token), ::identity, treeLock = treeLock).sync()
+                    LifeSync(workDir, credentials(token), ::identity, treeLock = treeLock, merger = merger).sync()
                         .also { recovered = true }
                 }
             }

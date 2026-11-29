@@ -18,8 +18,8 @@ data class PeoplePayload(
 /**
  * People's records as JSON, one record to an object, with the names Network App's backup used, so
  * that its hand-over, the files in the notes repo ([com.azizjon.notes.people.life.PeopleFiles]),
- * and the PC lookup all read the same shapes. Contact values travel only in the hand-over between
- * the two apps on the phone; the files in the notes repo leave them out.
+ * and the PC lookup all read the same shapes. From Notes 2.7 the files carry contact values too (the
+ * user's choice: the repo is private); the assistant's tools never send them to the gateway.
  */
 object PeopleJson {
     /** Network App's schema when it moved into Notes (0.21), and so the files' too. */
