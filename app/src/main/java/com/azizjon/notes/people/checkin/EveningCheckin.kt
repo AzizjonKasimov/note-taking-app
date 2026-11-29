@@ -110,7 +110,7 @@ object EveningCheckin {
         }
         ensureChannel(context)
         val text = if (count > 0) {
-            "${if (count == 1) "1 thing" else "$count things"} to look at: people you met and details that may have changed."
+            "${if (count == 1) "1 thing" else "$count things"} to look at: people you met who are not saved yet, and details to add."
         } else {
             "Did you meet or talk to anyone today?"
         }

@@ -13,7 +13,6 @@ import com.azizjon.notes.people.checkin.CheckinSettingsState
 import com.azizjon.notes.people.checkin.EveningCheckin
 import com.azizjon.notes.people.checkin.NewPersonItem
 import com.azizjon.notes.people.data.AffiliationEntity
-import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.CapabilityEntity
 import com.azizjon.notes.people.data.FactEntity
 import com.azizjon.notes.people.data.InteractionEntity
@@ -22,7 +21,6 @@ import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
 import com.azizjon.notes.people.data.PersonDraft
 import com.azizjon.notes.people.data.PersonEntity
-import com.azizjon.notes.people.life.PeopleStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -31,26 +29,22 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class FeedbackUiState(val reports: List<AiFeedbackEntity> = emptyList())
-
 /**
- * The People tab's screens: the records, the check-in, the needs, and People's settings. Since
- * Notes 2.6 the assistant is the one in the Today box, so what the check-in starts for it goes into
- * that box ([AssistantComposer]).
+ * The People tab's screens: the records, the check-in, and the needs. Since Notes 2.6 the assistant
+ * is the one in the Today box, so what the check-in starts for it goes into that box
+ * ([AssistantComposer]); since 2.9 People's settings are a card in the app's Settings
+ * ([PeopleSettingsCard]).
  */
 class NetworkViewModel(application: Application) : AndroidViewModel(application) {
     private val notes = application as NotesApplication
     private val app = notes.people
     private val context: Application = application
     private val repository = app.repository
-    private val saveStore = app.saveState
 
     val snapshot: StateFlow<NetworkSnapshot> = repository.observeSnapshot().stateIn(
         viewModelScope,
@@ -58,24 +52,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         NetworkSnapshot(),
     )
 
-    /** Where People's files stand: read, last saved, and what came in from elsewhere. */
-    val peopleStatus: StateFlow<PeopleStatus> = app.store.status
-
-    /** How many people came over from Network App on the phone, or null until "Move to Notes" there. */
-    private val _movedFromNetworkApp = MutableStateFlow(saveStore.movedFromNetworkApp)
-    val movedFromNetworkApp: StateFlow<Int?> = _movedFromNetworkApp.asStateFlow()
-
-    /** The move from Network App happens in a screen of its own, so the activity asks again on coming back. */
-    fun refreshAfterMove() {
-        _movedFromNetworkApp.value = saveStore.movedFromNetworkApp
-    }
-
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
-
-    val feedbackState: StateFlow<FeedbackUiState> = repository.observeFeedback()
-        .map(::FeedbackUiState)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedbackUiState())
 
     /** A section another part of the app asked to show, such as the evening check-in's notification. */
     private val _requestedSection = MutableStateFlow<AppSection?>(null)
@@ -218,9 +196,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * The check-in's "Already saved". Only the name is saved: its rows keep
-     * their answers, so a recent chat with the person can still be asked about
-     * under Talked to recently.
+     * The check-in's "Already saved". Only the name is saved, as another name of
+     * the person, so the card goes and their chats are known from then on.
      */
     fun checkinLinkPerson(item: NewPersonItem, personId: Long) = mutate {
         val person = repository.addOtherName(personId, item.name)
@@ -258,21 +235,6 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Record answers change the network, so they go through mutate() and the save marker.
-    fun confirmNeedStillOpen(item: NeedEntity) = mutate { repository.confirmNeed(item) }
-
-    fun closeNeedFromCheckin(item: NeedEntity) = mutate {
-        repository.setNeedActive(item, false)
-        showMessage("Moved to Closed on the Needs tab")
-    }
-
-    fun confirmPosition(item: AffiliationEntity) = mutate { repository.confirmAffiliation(item) }
-
-    fun endPosition(item: AffiliationEntity) = mutate {
-        repository.endAffiliation(item)
-        showMessage("Marked as a past position. Tell the assistant on Today where they are now.")
-    }
-
     fun setEveningReminder(enabled: Boolean, minutes: Int) {
         checkinSettingsStore.setEvening(enabled, minutes)
         refreshCheckinSettings()
@@ -306,38 +268,6 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
 
     private fun refreshCheckinSettings() {
         _checkinSettings.value = checkinSettingsStore.state
-    }
-
-    fun deleteFeedback(id: Long) {
-        viewModelScope.launch {
-            try {
-                repository.deleteFeedback(id)
-            } catch (error: Exception) {
-                showMessage(error.message ?: "Could not delete the report")
-            }
-        }
-    }
-
-    fun clearAllFeedback() {
-        viewModelScope.launch {
-            try {
-                repository.clearFeedback()
-                showMessage("All assistant reports deleted")
-            } catch (error: Exception) {
-                showMessage(error.message ?: "Could not delete the reports")
-            }
-        }
-    }
-
-    /** For test builds: whether this one writes the notes repo's people folder and takes its drafts. */
-    fun setTestBuildOwnsFolder(owns: Boolean) {
-        saveStore.testBuildOwnsFolder = owns
-        app.drafts.refresh()
-        viewModelScope.launch {
-            // Changes kept in memory only are dropped: People is what the files say again.
-            app.store.reload()
-            notes.assistant.clear()
-        }
     }
 
     /** Each change is in People's files in the notes repo when it returns; one that cannot be written fails and says why. */

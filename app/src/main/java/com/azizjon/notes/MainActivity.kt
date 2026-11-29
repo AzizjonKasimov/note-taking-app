@@ -40,8 +40,6 @@ class MainActivity : ComponentActivity() {
         app.reminders.onAppOpened()
         // Coming back from the PC is when its drafts for the assistant are waiting.
         app.people.drafts.refresh()
-        // Network App's "Move to Notes" hands its people over in a screen of its own.
-        people.refreshAfterMove()
     }
 
     override fun onNewIntent(intent: Intent) {

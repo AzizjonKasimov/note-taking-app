@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.azizjon.notes.people.ui.PeopleSettingsCard
 import com.azizjon.notes.ui.theme.AppThemeMode
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -95,6 +96,8 @@ fun SettingsScreen(
             ReminderSettingsCard()
 
             AssistantSettingsCard()
+
+            PeopleSettingsCard()
 
             VoiceSettingsCard()
 

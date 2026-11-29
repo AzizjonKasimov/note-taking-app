@@ -55,12 +55,7 @@ import com.azizjon.notes.people.checkin.ChatSources
 import com.azizjon.notes.people.checkin.CheckinEntity
 import com.azizjon.notes.people.checkin.CheckinList
 import com.azizjon.notes.people.checkin.CheckinSettingsState
-import com.azizjon.notes.people.checkin.MissingItem
 import com.azizjon.notes.people.checkin.NewPersonItem
-import com.azizjon.notes.people.checkin.StaleItem
-import com.azizjon.notes.people.checkin.TalkedItem
-import com.azizjon.notes.people.data.AffiliationEntity
-import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
 import com.azizjon.notes.people.data.PersonEntity
 import java.time.Instant
@@ -70,7 +65,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * The evening check-in: who the user met or talked to that the network does not
- * know about yet, and what saved there may have gone stale.
+ * know about yet, and who was added lately without their work or study.
  *
  * Every question has a way to say "not now" and "never", so the list only ever
  * holds what the user still wants to deal with.
@@ -87,10 +82,6 @@ fun CheckinScreen(
     onAddNote: (String, List<String>) -> Unit,
     onPeopleStatus: (List<String>, String) -> Unit,
     onSkipAllNew: () -> Unit,
-    onNeedStillOpen: (NeedEntity) -> Unit,
-    onNeedDone: (NeedEntity) -> Unit,
-    onPositionStill: (AffiliationEntity) -> Unit,
-    onPositionLeft: (AffiliationEntity) -> Unit,
     onRecordStatus: (String, String) -> Unit,
     onSetEvening: (Boolean, Int) -> Unit,
     onSetContacts: (Boolean) -> Unit,
@@ -168,7 +159,7 @@ fun CheckinScreen(
             title = {
                 Column {
                     Text("Check-in")
-                    Text("People you met, and what may have changed", style = MaterialTheme.typography.labelMedium)
+                    Text("People you met, and details to add", style = MaterialTheme.typography.labelMedium)
                 }
             },
         )
@@ -194,25 +185,6 @@ fun CheckinScreen(
                     ),
                     modifier = Modifier.animateItem(),
                 )
-            }
-
-            section("Talked to recently", list.talkedTo.size)
-            items(list.talkedTo, key = { "talked-" + it.person.id }) { item ->
-                QuestionCard(
-                    title = item.person.name,
-                    lines = listOf(seenLine(item.sources, item.lastSeenAt, now), "Anything new to remember?"),
-                    onTitle = { onOpenPerson(item.person.id) },
-                    actions = listOf(
-                        "Add a note" to { onAddNote(item.person.name, item.refs) },
-                        "Nothing new" to { onPeopleStatus(item.refs, CheckinEntity.STATUS_DONE) },
-                    ),
-                    modifier = Modifier.animateItem(),
-                )
-            }
-
-            section("Still true?", list.stillTrue.size)
-            items(list.stillTrue, key = { it.ref }) { item ->
-                StaleCard(item, onOpenPerson, onNeedStillOpen, onNeedDone, onPositionStill, onPositionLeft, onRecordStatus, Modifier.animateItem())
             }
 
             section("Missing details", list.missingInfo.size)
@@ -325,45 +297,6 @@ private fun QuestionCard(
 }
 
 @Composable
-private fun StaleCard(
-    item: StaleItem,
-    onOpenPerson: (Long) -> Unit,
-    onNeedStillOpen: (NeedEntity) -> Unit,
-    onNeedDone: (NeedEntity) -> Unit,
-    onPositionStill: (AffiliationEntity) -> Unit,
-    onPositionLeft: (AffiliationEntity) -> Unit,
-    onRecordStatus: (String, String) -> Unit,
-    modifier: Modifier,
-) {
-    val name = if (item.person.isSelf) "You" else item.person.name
-    val later = "Later" to { onRecordStatus(item.ref, CheckinEntity.STATUS_LATER) }
-    when (item) {
-        is StaleItem.Need -> QuestionCard(
-            title = name,
-            lines = listOf(item.need.text, "Still looking? Last checked ${formatDate(item.since)}."),
-            onTitle = { onOpenPerson(item.person.id) },
-            actions = listOf(
-                "Still open" to { onNeedStillOpen(item.need) },
-                "Done" to { onNeedDone(item.need) },
-                later,
-            ),
-            modifier = modifier,
-        )
-        is StaleItem.Position -> QuestionCard(
-            title = name,
-            lines = listOf(item.position.label, "Still there? Last checked ${formatDate(item.since)}."),
-            onTitle = { onOpenPerson(item.person.id) },
-            actions = listOf(
-                "Still there" to { onPositionStill(item.position) },
-                "Left" to { onPositionLeft(item.position) },
-                later,
-            ),
-            modifier = modifier,
-        )
-    }
-}
-
-@Composable
 private fun SourcesCard(controls: SourceControls, intro: Boolean) {
     val settings = controls.settings
     Card(Modifier.fillMaxWidth()) {
@@ -389,8 +322,8 @@ private fun SourcesCard(controls: SourceControls, intro: Boolean) {
             HorizontalDivider()
             SourceRow(
                 title = "Chat apps",
-                detail = "Asks about people who write to you on Telegram, WhatsApp, KakaoTalk and LinkedIn. " +
-                    "Only who wrote and when, never the message. Group chats are skipped.",
+                detail = "Asks about people who write to you on Telegram, WhatsApp, KakaoTalk and LinkedIn and are not " +
+                    "saved yet. Only who wrote and when, never the message. Group chats are skipped.",
                 checked = settings.chatsEnabled,
                 onCheckedChange = controls.onChats,
             )
@@ -423,7 +356,7 @@ private fun EmptyCheckin(nothingOn: Boolean) {
         if (nothingOn) {
             "Nothing to check yet. Turn on a reminder above, or tell the assistant on Today about someone you met."
         } else {
-            "All caught up. New people and anything that may have changed will show up here."
+            "All caught up. New people, and anyone added lately without their work or study, will show up here."
         },
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -437,7 +370,7 @@ private fun NotificationAccessDialog(onOpenAccess: () -> Unit, onOpenAppInfo: ()
         title = { Text("Turn on notification access") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("1. Tap Open settings and switch Network App on.")
+                Text("1. Tap Open settings and switch on \"Notes: people check-in\".")
                 Text(
                     "2. If Android says it is a restricted setting, tap App info, then the ⋮ menu at the top right, " +
                         "choose Allow restricted settings, and do step 1 again. Android asks this because the app " +

@@ -229,7 +229,6 @@ private fun NotesNavGraph(
             PeopleApp(
                 viewModel = people,
                 bottomBar = { MainTabs(MainTab.PEOPLE, ::selectTab) },
-                onOpenAppSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
     }

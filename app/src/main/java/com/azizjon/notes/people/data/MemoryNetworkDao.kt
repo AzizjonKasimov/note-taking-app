@@ -238,12 +238,6 @@ class MemoryNetworkDao : NetworkDao() {
         updateWhere(needs, needOwner, { it.id == id }) { it.copy(helpedAt = helpedAt) }
     override suspend fun setNeedStatus(id: Long, status: String, confirmedAt: Long): Int =
         updateWhere(needs, needOwner, { it.id == id }) { it.copy(status = status, lastConfirmedAt = confirmedAt) }
-    override suspend fun confirmNeed(id: Long, confirmedAt: Long): Int =
-        updateWhere(needs, needOwner, { it.id == id }) { it.copy(lastConfirmedAt = confirmedAt) }
-    override suspend fun confirmAffiliation(id: Long, confirmedAt: Long): Int =
-        updateWhere(affiliations, affiliationOwner, { it.id == id }) { it.copy(lastConfirmedAt = confirmedAt) }
-    override suspend fun endAffiliation(id: Long, confirmedAt: Long): Int =
-        updateWhere(affiliations, affiliationOwner, { it.id == id }) { it.copy(current = false, lastConfirmedAt = confirmedAt) }
 
     override suspend fun deleteCapability(id: Long) {
         remove(capabilities, id, capabilityOwner)

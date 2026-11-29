@@ -1,7 +1,9 @@
 package com.azizjon.notes.people.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,10 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -27,16 +28,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** People's sections. Its Assistant section became the one assistant in the Today box in Notes 2.6. */
+/**
+ * People's sections. Its Assistant section became the one assistant in the Today box in Notes 2.6,
+ * and its Settings a card in the app's one Settings screen in 2.9 ([PeopleSettingsCard]).
+ */
 enum class AppSection(val label: String) {
     CHECKIN("Check-in"),
     PEOPLE("People"),
     NEEDS("Needs"),
-    SETTINGS("Settings"),
 }
 
 /**
@@ -49,17 +53,13 @@ enum class AppSection(val label: String) {
 fun PeopleApp(
     viewModel: NetworkViewModel,
     bottomBar: @Composable () -> Unit,
-    onOpenAppSettings: () -> Unit,
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val peopleStatus by viewModel.peopleStatus.collectAsStateWithLifecycle()
-    val feedbackState by viewModel.feedbackState.collectAsStateWithLifecycle()
     val checkinList by viewModel.checkinList.collectAsStateWithLifecycle()
     val checkinSettings by viewModel.checkinSettings.collectAsStateWithLifecycle()
     val requestedSection by viewModel.requestedSection.collectAsStateWithLifecycle()
     val requestedPerson by viewModel.requestedPerson.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
-    val movedFromNetworkApp by viewModel.movedFromNetworkApp.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var section by rememberSaveable { mutableStateOf(AppSection.PEOPLE) }
     var selectedPersonId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -97,15 +97,17 @@ fun PeopleApp(
         topBar = {
             if (selectedPersonId == null) {
                 Surface(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                    PrimaryScrollableTabRow(selectedTabIndex = section.ordinal, edgePadding = 8.dp) {
+                    // Three sections since 2.9 fit side by side; the count sits beside its label, not over it.
+                    PrimaryTabRow(selectedTabIndex = section.ordinal) {
                         AppSection.entries.forEach { item ->
                             val count = if (item == AppSection.CHECKIN) checkinList.count else 0
                             Tab(
                                 selected = section == item,
                                 onClick = { section = item },
                                 text = {
-                                    BadgedBox(badge = { if (count > 0) Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(item.label, maxLines = 1)
+                                        if (count > 0) Badge { Text(if (count > 99) "99+" else count.toString()) }
                                     }
                                 },
                             )
@@ -160,10 +162,6 @@ fun PeopleApp(
                             onAddNote = viewModel::checkinAddNote,
                             onPeopleStatus = viewModel::setCheckinStatus,
                             onSkipAllNew = viewModel::skipAllNewPeople,
-                            onNeedStillOpen = viewModel::confirmNeedStillOpen,
-                            onNeedDone = viewModel::closeNeedFromCheckin,
-                            onPositionStill = viewModel::confirmPosition,
-                            onPositionLeft = viewModel::endPosition,
                             onRecordStatus = viewModel::setRecordCheckinStatus,
                             onSetEvening = viewModel::setEveningReminder,
                             onSetContacts = viewModel::setContactsSource,
@@ -180,16 +178,6 @@ fun PeopleApp(
                             onOpenPerson = { selectedPersonId = it },
                             onSetHelped = viewModel::setNeedHelped,
                             onSetActive = viewModel::setNeedActive,
-                        )
-                        AppSection.SETTINGS -> SettingsScreen(
-                            peopleStatus = peopleStatus,
-                            feedbackState = feedbackState,
-                            peopleCount = snapshot.people.size,
-                            movedFromNetworkApp = movedFromNetworkApp,
-                            onOpenAppSettings = onOpenAppSettings,
-                            onSetTestBuildOwnsFolder = viewModel::setTestBuildOwnsFolder,
-                            onDeleteFeedback = viewModel::deleteFeedback,
-                            onClearFeedback = viewModel::clearAllFeedback,
                         )
                     }
                 }

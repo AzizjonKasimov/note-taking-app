@@ -225,27 +225,6 @@ class NetworkRepository(
         dao.touchPerson(item.personId, now)
     }
 
-    /** The check-in's "still open": the need is unchanged, only re-dated. */
-    suspend fun confirmNeed(item: NeedEntity) = change {
-        val now = System.currentTimeMillis()
-        if (dao.confirmNeed(item.id, now) == 0) throw IllegalArgumentException(NEED_GONE)
-        dao.touchPerson(item.personId, now)
-    }
-
-    /** The check-in's "still there". */
-    suspend fun confirmAffiliation(item: AffiliationEntity) = change {
-        val now = System.currentTimeMillis()
-        if (dao.confirmAffiliation(item.id, now) == 0) throw IllegalArgumentException(POSITION_GONE)
-        dao.touchPerson(item.personId, now)
-    }
-
-    /** The check-in's "left": kept as a past position, dated today. */
-    suspend fun endAffiliation(item: AffiliationEntity) = change {
-        val now = System.currentTimeMillis()
-        if (dao.endAffiliation(item.id, now) == 0) throw IllegalArgumentException(POSITION_GONE)
-        dao.touchPerson(item.personId, now)
-    }
-
     suspend fun deleteCapability(item: CapabilityEntity) = change {
         dao.deleteCapability(item.id)
         dao.touchPerson(item.personId, System.currentTimeMillis())

@@ -79,7 +79,7 @@ recognizing anyone by face.
 ## Check-in
 
 The **Check-in** asks about people your phone or chat apps show but your list does not have, and
-about saved details that may be out of date. Each source is off until you turn it on:
+about anyone you added lately without their work or study. Each source is off until you turn it on:
 
 - **Phone contacts**, with Android's contacts permission: only each contact's name and Android's
   lookup key are read.
@@ -103,8 +103,8 @@ you tap **Send**.
 
 **Report a problem** under a reply stores, on the phone, your message, the reply, what it changed,
 and its people tool calls (contact values removed). Reports are saved in `people/reports.json` in
-your notes repo and never go to the gateway. Delete one in People's settings once its fault is
-fixed.
+your notes repo and never go to the gateway. Delete one under People in Settings once its fault
+is fixed.
 
 ## Lookups and edits on your PC
 
@@ -127,9 +127,8 @@ passphrase of its own.
 
 ## Deleting
 
-Deleting a person deletes their notes and records, and the next save removes their file from your
-notes repo; earlier versions stay in the repo's git history. A save that would remove the files of
-more than five people at once waits for you to confirm it in People's settings. A person's file
+Deleting a person deletes their notes and records and removes their file from your notes repo at
+once, one person at a time; earlier versions stay in the repo's git history. A person's file
 deleted elsewhere, as by an agent on your PC, removes them from the phone after its next sync; more
 than five removed at once are kept, and their files put back. Taking back the
 assistant's permission stops new requests but does not delete what the gateway's operator or

@@ -6,7 +6,6 @@ import com.azizjon.notes.people.checkin.CheckinEntity.Companion.STATUS_LATER
 import com.azizjon.notes.people.checkin.CheckinEntity.Companion.STATUS_NEVER
 import com.azizjon.notes.people.checkin.CheckinEntity.Companion.STATUS_OPEN
 import com.azizjon.notes.people.data.AffiliationEntity
-import com.azizjon.notes.people.data.InteractionEntity
 import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
 import com.azizjon.notes.people.data.PersonEntity
@@ -44,8 +43,20 @@ class CheckinRulesTest {
         )
 
         assertTrue(list.newPeople.isEmpty())
-        // Being in the address book is not a conversation.
-        assertTrue(list.talkedTo.isEmpty())
+        assertEquals(0, list.count)
+    }
+
+    @Test
+    fun chatsWithSavedPeopleAndOldRecordsAreNotAskedAbout() {
+        // Until 2.9 these were "Talked to recently" and "Still true?"; the user had both taken out.
+        val ana = person(1, "Ana Lee")
+        val oldNeed = need(1, 1, confirmed = now - 300 * day)
+        val oldJob = AffiliationEntity(id = 3, personId = 1, organization = "Lumen Labs", role = "Designer", lastConfirmedAt = now - 400 * day, createdAt = 0)
+        val rows = listOf(chat(ChatSources.TELEGRAM, "Ana Lee", seen = now - day))
+
+        val list = CheckinRules.build(rows, NetworkSnapshot(people = listOf(ana), needs = listOf(oldNeed), affiliations = listOf(oldJob)), now)
+
+        assertEquals(0, list.count)
     }
 
     @Test
@@ -60,31 +71,6 @@ class CheckinRulesTest {
     }
 
     @Test
-    fun aRecentChatWithSomeoneInTheNetworkAsksForNews() {
-        val ana = person(1, "Ana Lee")
-        val rows = listOf(chat(ChatSources.TELEGRAM, "Ana Lee", seen = now - day))
-
-        val asked = CheckinRules.build(rows, NetworkSnapshot(people = listOf(ana)), now).talkedTo.single()
-        assertEquals(1L, asked.person.id)
-
-        // A note saved after the chat answers it.
-        val noted = NetworkSnapshot(people = listOf(ana), interactions = listOf(note(1, at = now - day / 2)))
-        assertTrue(CheckinRules.build(rows, noted, now).talkedTo.isEmpty())
-
-        // A note from three days ago means it is too soon to ask again, even about a newer chat.
-        val recent = NetworkSnapshot(people = listOf(ana), interactions = listOf(note(1, at = now - 3 * day)))
-        assertTrue(CheckinRules.build(rows, recent, now).talkedTo.isEmpty())
-
-        // An old chat is not worth asking about.
-        val stale = listOf(chat(ChatSources.TELEGRAM, "Ana Lee", seen = now - 20 * day))
-        assertTrue(CheckinRules.build(stale, NetworkSnapshot(people = listOf(ana)), now).talkedTo.isEmpty())
-
-        // "Nothing new" a week ago, and they have talked since.
-        val answered = listOf(chat(ChatSources.TELEGRAM, "Ana Lee", seen = now - day, status = STATUS_DONE, statusAt = now - 8 * day))
-        assertEquals(1, CheckinRules.build(answered, NetworkSnapshot(people = listOf(ana)), now).talkedTo.size)
-    }
-
-    @Test
     fun ambiguousArchivedOrSelfMatchesAreNotAskedAbout() {
         val rows = listOf(chat(ChatSources.TELEGRAM, "Ana Lee", seen = now - day))
 
@@ -93,25 +79,19 @@ class CheckinRulesTest {
         val self = NetworkSnapshot(people = listOf(person(1, "Ana Lee", self = true)))
 
         listOf(twoAnas, archived, self).forEach { snapshot ->
-            val list = CheckinRules.build(rows, snapshot, now)
-            assertTrue(list.talkedTo.isEmpty())
-            assertTrue(list.newPeople.isEmpty())
+            assertTrue(CheckinRules.build(rows, snapshot, now).newPeople.isEmpty())
         }
     }
 
     @Test
-    fun someoneSavedUnderAnotherNameIsNotNewAndTheirChatsCount() {
+    fun someoneSavedUnderAnotherNameIsNotNew() {
         val minsu = person(1, "Minsu Kim", aliases = "Minsu (Lumen CTO)")
         val rows = listOf(
             contact("c1", "Minsu (Lumen CTO)"),
             chat(ChatSources.KAKAOTALK, "Minsu (Lumen CTO)", seen = now - day),
         )
 
-        val list = CheckinRules.build(rows, NetworkSnapshot(people = listOf(minsu)), now)
-
-        assertTrue(list.newPeople.isEmpty())
-        assertEquals(1L, list.talkedTo.single().person.id)
-        assertEquals(listOf(ChatSources.KAKAOTALK), list.talkedTo.single().sources)
+        assertTrue(CheckinRules.build(rows, NetworkSnapshot(people = listOf(minsu)), now).newPeople.isEmpty())
     }
 
     @Test
@@ -140,27 +120,7 @@ class CheckinRulesTest {
             chat(ChatSources.KAKAOTALK, "Jordan Kim", seen = now - 2 * day),
         )
 
-        val list = CheckinRules.build(rows, NetworkSnapshot(people = listOf(jordan)), now)
-
-        assertTrue(list.newPeople.isEmpty())
-        val asked = list.talkedTo.single()
-        assertEquals(1L, asked.person.id)
-        assertEquals(listOf(ChatSources.TELEGRAM, ChatSources.KAKAOTALK), asked.sources)
-    }
-
-    @Test
-    fun someoneTurningUpUnderSeveralNamesIsAskedAboutOnce() {
-        val minsu = person(1, "Minsu Kim", aliases = "Minsu (Lumen CTO)\n김민수")
-        val rows = listOf(
-            chat(ChatSources.TELEGRAM, "Minsu Kim", seen = now - 2 * day),
-            chat(ChatSources.KAKAOTALK, "김민수", seen = now - day),
-            chat(ChatSources.WHATSAPP, "Minsu (Lumen CTO)", seen = now - 3 * day),
-        )
-
-        val asked = CheckinRules.build(rows, NetworkSnapshot(people = listOf(minsu)), now).talkedTo.single()
-
-        assertEquals(listOf(ChatSources.KAKAOTALK, ChatSources.TELEGRAM, ChatSources.WHATSAPP), asked.sources)
-        assertEquals(3, asked.refs.size)
+        assertTrue(CheckinRules.build(rows, NetworkSnapshot(people = listOf(jordan)), now).newPeople.isEmpty())
     }
 
     @Test
@@ -176,36 +136,6 @@ class CheckinRulesTest {
     }
 
     @Test
-    fun oldNeedsAndPositionsComeUpOldestFirstAFewAtATime() {
-        val ana = person(1, "Ana Lee")
-        val needs = (1..7).map { i -> need(i.toLong(), 1, confirmed = now - (60 + i) * day) }
-        val fresh = need(20, 1, confirmed = now - 5 * day)
-        val closed = need(21, 1, confirmed = now - 300 * day, status = NeedEntity.STATUS_CLOSED)
-        val job = AffiliationEntity(id = 3, personId = 1, organization = "Lumen Labs", role = "Designer", lastConfirmedAt = now - 400 * day, createdAt = 0)
-
-        val list = CheckinRules.build(
-            rows = emptyList(),
-            snapshot = NetworkSnapshot(people = listOf(ana), needs = needs + fresh + closed, affiliations = listOf(job)),
-            now = now,
-        )
-
-        assertEquals(CheckinRules.MAX_RECORD_ITEMS, list.stillTrue.size)
-        assertTrue(list.stillTrue.first() is StaleItem.Position)
-        assertEquals(listOf(7L, 6L, 5L, 4L), list.stillTrue.drop(1).map { (it as StaleItem.Need).need.id })
-    }
-
-    @Test
-    fun laterAndNeverQuietARecordQuestion() {
-        val snapshot = NetworkSnapshot(people = listOf(person(1, "Ana Lee")), needs = listOf(need(1, 1, confirmed = now - 90 * day)))
-        fun stillTrue(status: String, at: Long) =
-            CheckinRules.build(listOf(record(CheckinEntity.needRef(1), status, at)), snapshot, now).stillTrue
-
-        assertTrue(stillTrue(STATUS_LATER, now - day).isEmpty())
-        assertEquals(1, stillTrue(STATUS_LATER, now - CheckinRules.LATER_RECORDS).size)
-        assertTrue(stillTrue(STATUS_NEVER, now - 365 * day).isEmpty())
-    }
-
-    @Test
     fun someoneAddedRecentlyWithoutWorkOrStudyIsAskedAbout() {
         val recent = person(1, "Ana Lee", createdAt = now - 3 * day)
         val placed = person(2, "Ben Ortiz", createdAt = now - 3 * day)
@@ -215,6 +145,26 @@ class CheckinRulesTest {
         val list = CheckinRules.build(emptyList(), NetworkSnapshot(people = listOf(recent, placed, longAgo), affiliations = listOf(school)), now)
 
         assertEquals(listOf(1L), list.missingInfo.map { it.person.id })
+    }
+
+    @Test
+    fun laterAndNeverQuietAMissingDetail() {
+        val snapshot = NetworkSnapshot(people = listOf(person(1, "Ana Lee", createdAt = now - 3 * day)))
+        fun missing(status: String, at: Long) =
+            CheckinRules.build(listOf(record(CheckinEntity.basicsRef(1), status, at)), snapshot, now).missingInfo
+
+        assertTrue(missing(STATUS_LATER, now - day).isEmpty())
+        assertTrue(missing(STATUS_NEVER, now - day).isEmpty())
+        assertEquals(1, CheckinRules.build(emptyList(), snapshot, now).missingInfo.size)
+    }
+
+    @Test
+    fun missingDetailsComeAFewAtATimeOldestFirst() {
+        val people = (1..7).map { i -> person(i.toLong(), "Person $i", createdAt = now - (20 - i) * day) }
+
+        val list = CheckinRules.build(emptyList(), NetworkSnapshot(people = people), now)
+
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), list.missingInfo.map { it.person.id })
     }
 
     private fun contact(key: String, name: String, seen: Long = now, status: String = STATUS_OPEN, statusAt: Long = seen) =
@@ -238,9 +188,6 @@ class CheckinRulesTest {
         id = id, name = name, archived = archived, isSelf = self, createdAt = createdAt, updatedAt = createdAt,
         aliases = aliases, formerAliases = formerAliases,
     )
-
-    private fun note(personId: Long, at: Long) =
-        InteractionEntity(id = at, personId = personId, note = "Synthetic note", occurredAt = at, createdAt = at)
 
     private fun need(id: Long, personId: Long, confirmed: Long, status: String = NeedEntity.STATUS_ACTIVE) =
         NeedEntity(id = id, personId = personId, text = "Synthetic need $id", status = status, lastConfirmedAt = confirmed, createdAt = 0)

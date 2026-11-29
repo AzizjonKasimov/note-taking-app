@@ -77,13 +77,6 @@ abstract class NetworkDao {
 
     abstract suspend fun setNeedStatus(id: Long, status: String, confirmedAt: Long): Int
 
-    // The check-in's answers, single-column for the same reason.
-    abstract suspend fun confirmNeed(id: Long, confirmedAt: Long): Int
-
-    abstract suspend fun confirmAffiliation(id: Long, confirmedAt: Long): Int
-
-    abstract suspend fun endAffiliation(id: Long, confirmedAt: Long): Int
-
     abstract suspend fun deleteCapability(id: Long)
 
     abstract suspend fun insertAffiliation(affiliation: AffiliationEntity): Long

@@ -17,10 +17,7 @@ class PeopleSaveState(context: Context) : PeopleLocal {
         get() = prefs.getBoolean(KEY_TEST_BUILD_OWNS, false)
         set(value) = prefs.edit().putBoolean(KEY_TEST_BUILD_OWNS, value).apply()
 
-    /** How many people came over from Network App on the phone; null until they did. */
-    val movedFromNetworkApp: Int?
-        get() = if (prefs.contains(KEY_MOVED)) prefs.getInt(KEY_MOVED, 0) else null
-
+    /** Notes how many people came over from Network App on the phone. Nothing shows it since 2.9. */
     fun markMovedFromNetworkApp(people: Int) {
         prefs.edit().putInt(KEY_MOVED, people).commit()
     }

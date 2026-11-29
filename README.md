@@ -225,9 +225,10 @@ printing each reply, its time, its changes as diffs, and what it saved on people
 
 The People tab is what Network App was until 2.5: a private memory of the people you know. For each
 person it keeps their names, work and study, dated notes of what you talked about, what they need,
-and what they can offer. It has a check-in, a board of open needs, and its own settings; you tell
-the assistant on Today about people, and its replies link to the people they changed. What People
-keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
+and what they can offer. It has a check-in and a board of open needs; its settings are a card in
+the app's Settings (since 2.9). You tell the assistant on Today about people, and its replies link
+to the people they changed. What People keeps and what leaves the phone is in
+[PRIVACY.md](PRIVACY.md).
 
 - **Kept in your notes repo, and nowhere else.** Since 2.8 the repo's `people/` folder is the only
   place People keeps its records, with no database: one JSON file per person
@@ -245,16 +246,17 @@ keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
 - **Guards.** People writes nothing more once GitHub says the repo is public; it asks at most once
   an hour, in the background, so changes work offline. More than five files removed elsewhere at
   once are not taken as removals: the people stay and their files go back. A file the phone cannot
-  read is named in People's settings, and the phone's version goes back. A debug build writes the
-  folder only when you switch that on in its People settings; while off, it reads the files and
-  keeps its own changes in memory, so a test build never replaces your people's files.
+  read is named under People in Settings, and the phone's version goes back. A debug build writes
+  the folder only when you switch that on under People in its Settings; while off, it reads the
+  files and keeps its own changes in memory, so a test build never replaces your people's files.
 - **What stays on the phone.** The check-in's answers (below) have a small file of their own in
   the app's private storage, never in the notes repo. Android's own backup leaves all of People out.
 - **The assistant.** People's own assistant became the one on Today in 2.6 ([Tell me
   anything](#tell-me-anything)): tell it about someone, or ask who could help with something. It
   reads only the records a request needs and never searches the web.
 - **Check-in.** It asks about people your phone or chat apps show but your list does not have, and
-  about details that may be old. Each source is off until you turn it on. **Add** and **Add a note**
+  about anyone added lately without their work or study. (2.9 dropped its "Talked to recently" and
+  "Still true?" questions.) Each source is off until you turn it on. **Add** and **Add a note**
   start a message in the box on Today.
 - **On your PC.** `scripts/network-lookup.ps1` prints one person, or the people whose records hold
   some words, from the `people/` folder of your repo's clone on the PC, so a session never needs to
