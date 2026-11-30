@@ -124,11 +124,11 @@ begin {
         [pscustomobject]@{ Code = $code; Text = $lines -join "`n"; Error = ($errors -join ' ').Trim() }
     }
 
-    function Get-PhoneKey([string]$folder) {
-        $result = Invoke-GitHub @('api', "repos/$Owner/$Repo/contents/$folder/key.json?ref=$Branch", '-H', 'Accept: application/vnd.github.raw')
+    function Get-PhoneKey([string]$inboxFolder) {
+        $result = Invoke-GitHub @('api', "repos/$Owner/$Repo/contents/$inboxFolder/key.json?ref=$Branch", '-H', 'Accept: application/vnd.github.raw')
         if ($result.Code -ne 0) {
             if ($result.Error -match 'HTTP 404') {
-                throw "There is no inbox key in $Owner/$Repo/$folder. Turn on Drafts from your PC in $appSettings first."
+                throw "There is no inbox key in $Owner/$Repo/$inboxFolder. Turn on Drafts from your PC in $appSettings first."
             }
             throw "Could not read the phone's inbox key: $($result.Error)"
         }
@@ -202,8 +202,10 @@ process {
 }
 
 end {
-    $folder = Get-InboxFolder $BackupPath
-    $pinName = "$Owner/$Repo/$folder"
+    # Not $folder: PowerShell's names ignore case, so that is -Folder, the people folder, and
+    # overwriting it sent every draft to Network App.
+    $inboxFolder = Get-InboxFolder $BackupPath
+    $pinName = "$Owner/$Repo/$inboxFolder"
     # The encrypted inbox is Network App's only; Notes takes plain drafts from the notes repo.
     $appName = 'Network App'
     $appSettings = 'Network App > Settings'
@@ -214,7 +216,7 @@ end {
             throw 'Run -TrustNewKey yourself in a terminal: it asks you to compare the key with the phone.'
         }
         Assert-NetworkDataRepository -Owner $Owner -Repo $Repo -Action 'queue network data to'
-        $fingerprint = Get-KeyFingerprint (Get-PhoneKey $folder)
+        $fingerprint = Get-KeyFingerprint (Get-PhoneKey $inboxFolder)
         Write-Host "The phone's inbox key for $pinName is now:  $($fingerprint.Display)"
         Write-Host "Open $appSettings > Drafts from your PC and check that it shows the same key."
         $answer = Read-Host 'Type yes if it matches'
@@ -240,7 +242,7 @@ end {
     }
 
     # Once Notes holds People, a draft is a plain file in the notes repo's people/drafts/, which
-    # Notes shows above People's message box after its next sync, and removes once used.
+    # Notes shows above the box on Today after its next sync, and removes once used.
     if (-not $PublicKeyFile -and (Test-LifePeople -Folder $Folder)) {
         Assert-NetworkDataRepository -Owner $Owner -Repo $LifeRepo -Action 'queue a draft to'
         $id = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(4)).ToLowerInvariant()
@@ -260,7 +262,7 @@ end {
             }
             throw "Could not upload the draft: $($upload.Error)"
         }
-        Write-Host "Queued a $($text.Length)-character draft as people/drafts/$name in $Owner/$LifeRepo. Notes shows it above People's message box after the phone's next sync." -ForegroundColor Green
+        Write-Host "Queued a $($text.Length)-character draft as people/drafts/$name in $Owner/$LifeRepo. Notes shows it above the box on Today after the phone's next sync." -ForegroundColor Green
         return
     }
 
@@ -274,7 +276,7 @@ end {
     }
 
     Assert-NetworkDataRepository -Owner $Owner -Repo $Repo -Action 'queue network data to'
-    [byte[]]$phoneKey = Get-PhoneKey $folder
+    [byte[]]$phoneKey = Get-PhoneKey $inboxFolder
     $fingerprint = Get-KeyFingerprint $phoneKey
     $pinned = (Read-Pins)[$pinName]
     if (-not $pinned) {
@@ -294,7 +296,7 @@ end {
         content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sealed.Envelope))
     } | ConvertTo-Json -Compress
     for ($attempt = 1; ; $attempt++) {
-        $upload = Invoke-GitHub @('api', '-X', 'PUT', "repos/$Owner/$Repo/contents/$folder/$name", '--input', '-', '--jq', '.content.path') $body
+        $upload = Invoke-GitHub @('api', '-X', 'PUT', "repos/$Owner/$Repo/contents/$inboxFolder/$name", '--input', '-', '--jq', '.content.path') $body
         if ($upload.Code -eq 0) { break }
         # The phone commits to the same branch when it backs up or takes a draft; a collision is worth another try.
         if ($attempt -lt 3 -and $upload.Error -match 'HTTP 409') {
@@ -303,5 +305,5 @@ end {
         }
         throw "Could not upload the draft: $($upload.Error)"
     }
-    Write-Host "Queued a $($text.Length)-character draft for the phone as $folder/$name. It waits in the Assistant the next time $appName opens." -ForegroundColor Green
+    Write-Host "Queued a $($text.Length)-character draft for the phone as $inboxFolder/$name. It waits in the Assistant the next time $appName opens." -ForegroundColor Green
 }
