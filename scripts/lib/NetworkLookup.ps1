@@ -1,9 +1,9 @@
-# Finding and printing people in a decrypted backup payload, for
-# network-lookup.ps1. Dot-source it.
+# Finding and printing people for network-lookup.ps1, in what Get-PeopleFromLife
+# (PeopleFiles.ps1) reads from the notes repo's people folder. Dot-source it.
 #
 # A profile shows what the app's assistant may read through its tools and no
-# more: a contact value never appears, only whether one is saved. Assistant
-# reports in the same backup are never read here.
+# more: a contact value never appears, only whether one is saved. The
+# assistant's reports are never read here.
 
 function Invoke-NetworkLookup {
     <#
@@ -23,17 +23,9 @@ function Invoke-NetworkLookup {
         [int]$FullProfilesAtMost = 5,
         [int]$NotesShown = 10
     )
-    $schema = [int]$Payload.schemaVersion
-    if ($schema -lt 3) { throw "This backup's data schema ($schema) is too old for this script." }
     $index = New-NetworkIndex $Payload
     $made = if ($Payload.exportedAt) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$Payload.exportedAt).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } else { 'at an unknown time' }
-    if ($Payload.source -eq 'life') {
-        "Read from the notes repo's people folder, last changed on this PC $made; a change made on the phone since its last sync is not in it."
-    } else {
-        "Backup made $made; anything changed on the phone since then is not in it."
-    }
-    # Schema 10's formerAliases is not shown: it only marks some of the other names, and the assistant's tools do not read it.
-    if ($schema -gt 10) { "This backup's data schema ($schema) is newer than this script knows (10), so fields added since are not shown." }
+    "Read from the notes repo's people folder, last changed on this PC $made; a change made on the phone since its last sync is not in it."
     ''
 
     if ($Self) {
@@ -119,6 +111,7 @@ function Get-LookupKey([string]$Text) {
 }
 
 function Get-OtherNames($Person) {
+    # formerAliases is not shown: it only marks some of the other names, and the assistant's tools do not read it.
     "$($Person.aliases)" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
 }
 

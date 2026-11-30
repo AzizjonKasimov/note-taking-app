@@ -1,52 +1,28 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Check the network lookup against a made-up encrypted backup.
+    Check the network lookup against a made-up people folder.
 
 .DESCRIPTION
-    Encrypts a backup of obviously synthetic people with a made-up passphrase, in
-    the envelope format the app writes, then decrypts it with lib\NetworkBackup.ps1
-    and runs lib\NetworkLookup.ps1 against it: name, other-name, and word-order
-    matches, searches with and without archived people, the owner's profile, the
-    names-only list for a broad name, the notes limit, a wrong passphrase, and
-    that no contact value or assistant report is ever printed.
+    Writes obviously synthetic people as the files Notes' People keeps in the notes
+    repo (one per person, and the assistant's reports), then runs
+    lib\NetworkLookup.ps1 on what lib\PeopleFiles.ps1 reads from them: name,
+    other-name, and word-order matches, searches with and without archived people,
+    the owner's profile, the names-only list for a broad name, the notes limit, what
+    an agent adds before the phone's next sync, and that no contact value or
+    assistant report is ever printed. Then it runs network-lookup.ps1 itself on that
+    folder, on a missing folder, and on a folder without people, with gh replaced by
+    a stand-in that fails, so a run that reached for GitHub would show.
 
     It needs no GitHub access or real data, opens no window, and deletes its
-    temporary envelope at the end. Exits 1 when a check fails.
+    temporary folders at the end. Exits 1 when a check fails.
 
 .EXAMPLE
     .\scripts\test-network-lookup.ps1
 #>
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'lib\NetworkBackup.ps1')
 . (Join-Path $PSScriptRoot 'lib\NetworkLookup.ps1')
 . (Join-Path $PSScriptRoot 'lib\PeopleFiles.ps1')
-
-function New-TestEnvelope([string]$PayloadJson, [string]$Passphrase) {
-    # The envelope EncryptedBackupCodec writes: PBKDF2-HMAC-SHA256, then AES-256-GCM with its tag appended.
-    $salt = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
-    $iv = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(12)
-    $iterations = 210000
-    $kdf = [System.Security.Cryptography.Rfc2898DeriveBytes]::new(
-        $Passphrase, $salt, $iterations, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
-    try { $key = $kdf.GetBytes(32) } finally { $kdf.Dispose() }
-    $plain = [Text.Encoding]::UTF8.GetBytes($PayloadJson)
-    $cipher = [byte[]]::new($plain.Length)
-    $tag = [byte[]]::new(16)
-    $aes = [System.Security.Cryptography.AesGcm]::new($key, 16)
-    try {
-        $aes.Encrypt($iv, $plain, $cipher, $tag, [Text.Encoding]::UTF8.GetBytes('network-app-encrypted-backup:1'))
-    } finally {
-        $aes.Dispose()
-    }
-    $sealed = [byte[]]::new($cipher.Length + $tag.Length)
-    [Array]::Copy($cipher, $sealed, $cipher.Length)
-    [Array]::Copy($tag, 0, $sealed, $cipher.Length, $tag.Length)
-    [ordered]@{
-        format = 'network-app-encrypted-backup'; version = 1; kdf = 'PBKDF2WithHmacSHA256'; iterations = $iterations
-        salt = [Convert]::ToBase64String($salt); iv = [Convert]::ToBase64String($iv); ciphertext = [Convert]::ToBase64String($sealed)
-    } | ConvertTo-Json
-}
 
 $day = 86400000
 $start = [DateTimeOffset]::new(2026, 9, 1, 9, 0, 0, [TimeSpan]::Zero).ToUnixTimeMilliseconds()
@@ -78,10 +54,8 @@ $interactions += [ordered]@{ id = 200; personId = 3; note = 'The archived person
 $longNote = ('Synthetic filler sentence. ' * 15) + 'The synthetic team discussed robotics budgets. ' + ('More synthetic filler. ' * 20)
 $interactions += [ordered]@{ id = 300; personId = 12; note = $longNote; occurredAt = $start; createdAt = $start; origin = 'manual' }
 
-$payload = [ordered]@{
-    schemaVersion = 10
-    exportedAt    = $start + 40 * $day
-    people        = $people
+# Every made-up record by kind, written below as people's files.
+$records = [ordered]@{
     interactions  = $interactions
     needs         = @(
         [ordered]@{ id = 1; personId = 2; text = 'Looking for a robotics mentor'; status = 'active'; lastConfirmedAt = $start + 12 * $day; createdAt = $start; sourceInteractionId = 112; helpedAt = $start + 14 * $day }
@@ -108,28 +82,60 @@ function Check([string]$What, [bool]$Passed) {
     if ($Passed) { Write-Host "  ok    $What" -ForegroundColor Green } else { Write-Host "  FAIL  $What" -ForegroundColor Red; $failures.Add($What) }
 }
 function Lookup([hashtable]$Options) {
-    $text = @(Invoke-NetworkLookup -Payload $script:decrypted @Options) -join "`n"
+    $text = @(Invoke-NetworkLookup -Payload $script:fromFiles @Options) -join "`n"
     [void]$everything.AppendLine($text)
     $text
 }
 
-$passphrase = 'synthetic-passphrase-for-tests'
-$envelopePath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-$([guid]::NewGuid()).json"
-$folderPath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-people-$([guid]::NewGuid())"
-try {
-    New-TestEnvelope ($payload | ConvertTo-Json -Depth 6) $passphrase | Set-Content -LiteralPath $envelopePath -Encoding utf8NoBOM
-    $envelope = Get-NetworkBackupEnvelope -Owner 'unused' -Repo 'unused' -Branch 'unused' -Path 'unused' -EnvelopeFile $envelopePath
+# Stands in for the GitHub CLI while network-lookup.ps1 runs: it keeps each call and fails, so a
+# run that reached for GitHub, as the old way to Network App's backup did, shows here.
+$ghCalls = [System.Collections.Generic.List[string]]::new()
+function gh { $ghCalls.Add("$args"); $global:LASTEXITCODE = 1 }
 
-    Write-Host '==> Decrypting' -ForegroundColor Cyan
-    $script:decrypted = Unprotect-NetworkBackup -Envelope $envelope -Passphrase (ConvertTo-SecureString $passphrase -AsPlainText -Force)
-    Check 'decrypts the envelope the app writes' (@($decrypted.people).Count -eq 9)
-    $refused = try { Unprotect-NetworkBackup -Envelope $envelope -Passphrase (ConvertTo-SecureString 'not-the-passphrase' -AsPlainText -Force) | Out-Null; '' } catch { $_.Exception.Message }
-    Check 'refuses a wrong passphrase' ($refused -like 'Backup passphrase is incorrect*')
+# Runs network-lookup.ps1 itself: everything it printed, and the error it stopped with.
+function Invoke-LookupScript([hashtable]$Options) {
+    try {
+        $text = @(& (Join-Path $PSScriptRoot 'network-lookup.ps1') @Options *>&1 | ForEach-Object { "$_" }) -join "`n"
+        [void]$everything.AppendLine($text)
+        [pscustomobject]@{ Printed = $text; Error = '' }
+    } catch {
+        [pscustomobject]@{ Printed = ''; Error = $_.Exception.Message }
+    }
+}
+
+$folderPath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-people-$([guid]::NewGuid())"
+$emptyPath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-empty-$([guid]::NewGuid())"
+try {
+    Write-Host '==> The notes repo''s people folder' -ForegroundColor Cyan
+    # The files Notes' People writes (PeopleFiles.kt): one per person, with contact values since 2.7, and the reports.
+    New-Item -ItemType Directory -Path $folderPath | Out-Null
+    foreach ($person in $people) {
+        $id = $person.id
+        $own = [ordered]@{}
+        foreach ($key in $person.Keys) { $own[$key] = $person[$key] }
+        $doc = [ordered]@{
+            format         = 'notes-people-person'
+            version        = 1
+            schemaVersion  = 10
+            person         = $own
+            affiliations   = @($records.affiliations | Where-Object { $_.personId -eq $id })
+            interactions   = @($records.interactions | Where-Object { $_.personId -eq $id })
+            needs          = @($records.needs | Where-Object { $_.personId -eq $id })
+            capabilities   = @($records.capabilities | Where-Object { $_.personId -eq $id })
+            facts          = @($records.facts | Where-Object { $_.personId -eq $id })
+        }
+        $doc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $folderPath "person-$id.json") -Encoding utf8NoBOM
+    }
+    [ordered]@{ format = 'notes-people-reports'; version = 1; reports = @($records.feedback) } | ConvertTo-Json -Depth 6 |
+        Set-Content -LiteralPath (Join-Path $folderPath 'reports.json') -Encoding utf8NoBOM
+    Check 'looks in life\people beside the checkout by default' ((Get-LifePeopleFolder) -eq [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), 'life', 'people'))
+    Check 'sees that the folder holds people' (Test-LifePeople -Folder $folderPath)
+    $script:fromFiles = Get-PeopleFromLife -Folder $folderPath
+    Check 'reads every person from the files' (@($fromFiles.people).Count -eq 9)
 
     Write-Host '==> Name lookups' -ForegroundColor Cyan
     $sara = Lookup @{ Name = @('Synthetic Sara') }
-    Check 'says when the backup was made' ($sara -match 'Backup made \d{4}-\d{2}-\d{2}')
-    Check 'knows the backup''s schema' (-not $sara.Contains('newer than this script knows'))
+    Check 'says it read the people folder, and when it last changed' ($sara -match "Read from the notes repo's people folder, last changed on this PC \d{4}-\d{2}-\d{2}")
     Check 'shows the profile with other names' ($sara.Contains('== Synthetic Sara') -and $sara.Contains('Other names: Sara S.; 합성 사라'))
     Check 'says a contact is saved without showing it' ($sara.Contains('Contact saved: yes'))
     Check 'shows positions and education' ($sara.Contains('Synthetic designer at Example Labs (current') -and $sara.Contains('MSc at Example University (past'))
@@ -160,40 +166,9 @@ try {
     $me = Lookup @{ Self = $true }
     Check 'shows the owner''s own profile' ($me.Contains('== Synthetic Me (you)') -and $me.Contains('Find speakers for a synthetic meetup'))
 
-    Write-Host '==> The notes repo''s people folder' -ForegroundColor Cyan
-    # The files Notes' People writes (PeopleFiles.kt): one per person, with contact values since 2.7, and the reports.
-    New-Item -ItemType Directory -Path $folderPath | Out-Null
-    foreach ($person in $people) {
-        $id = $person.id
-        $own = [ordered]@{}
-        foreach ($key in $person.Keys) { $own[$key] = $person[$key] }
-        $doc = [ordered]@{
-            format         = 'notes-people-person'
-            version        = 1
-            schemaVersion  = 10
-            person         = $own
-            affiliations   = @($payload.affiliations | Where-Object { $_.personId -eq $id })
-            interactions   = @($payload.interactions | Where-Object { $_.personId -eq $id })
-            needs          = @($payload.needs | Where-Object { $_.personId -eq $id })
-            capabilities   = @($payload.capabilities | Where-Object { $_.personId -eq $id })
-            facts          = @($payload.facts | Where-Object { $_.personId -eq $id })
-        }
-        $doc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $folderPath "person-$id.json") -Encoding utf8NoBOM
-    }
-    [ordered]@{ format = 'notes-people-reports'; version = 1; reports = @($payload.feedback) } | ConvertTo-Json -Depth 6 |
-        Set-Content -LiteralPath (Join-Path $folderPath 'reports.json') -Encoding utf8NoBOM
-    Check 'looks in life\people beside the checkout by default' ((Get-LifePeopleFolder) -eq [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent $PSScriptRoot)), 'life', 'people'))
-    Check 'sees that the folder holds people' (Test-LifePeople -Folder $folderPath)
-    $script:decrypted = Get-PeopleFromLife -Folder $folderPath
-    Check 'reads every person from the files' (@($decrypted.people).Count -eq 9)
-    $fileSara = Lookup @{ Name = @('Synthetic Sara') }
-    Check 'says it read the people folder' ($fileSara.Contains("Read from the notes repo's people folder"))
-    Check 'shows the same profile from the files' ($fileSara.Contains('Synthetic designer at Example Labs (current') -and $fileSara.Contains('Notes, newest first (10 of 12; add -AllNotes for the rest)'))
-    Check 'says a contact in the files is saved without showing it' ($fileSara.Contains('Contact saved: yes'))
-    Check 'searches the files' ((Lookup @{ Search = 'robotics' }).Contains('== Synthetic Kim A'))
-
-    # What an agent adds before the phone's next sync (Notes 2.7): a new person's file without ids,
-    # and a record without an id in a person's file, each with its day as "date".
+    Write-Host '==> What an agent adds before the phone''s next sync' -ForegroundColor Cyan
+    # Since Notes 2.7: a new person's file without ids, and a record without an id in a person's
+    # file, each with its day as "date".
     @'
 {"format": "notes-people-person", "version": 1,
  "person": {"name": "Synthetic Newcomer", "location": "Synthetic Town"},
@@ -204,19 +179,32 @@ try {
     $saraDoc = Get-Content -LiteralPath $saraFile -Raw | ConvertFrom-Json
     $saraDoc.facts = @($saraDoc.facts) + [pscustomobject]@{ text = 'Synthetic Sara started a synthetic pottery course.'; date = '2026-11-27' }
     $saraDoc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $saraFile -Encoding utf8NoBOM
-    $script:decrypted = Get-PeopleFromLife -Folder $folderPath
+    $script:fromFiles = Get-PeopleFromLife -Folder $folderPath
     $newcomer = Lookup @{ Name = @('Synthetic Newcomer') }
     Check 'shows a new person an agent added, with their records and days' ($newcomer.Contains('== Synthetic Newcomer') -and $newcomer.Contains('2026-11-28, saved by the Assistant: Met Synthetic Newcomer') -and $newcomer.Contains('[open] Synthetic Newcomer needs a synthetic designer. (confirmed 2026-11-28)'))
     Check 'shows a record an agent added without an id' ((Lookup @{ Name = @('Synthetic Sara') }).Contains('Synthetic Sara started a synthetic pottery course. (confirmed 2026-11-27)'))
     Check 'keeps an agent''s new records on their own person' (-not (Lookup @{ Name = @('Synthetic Kim A') }).Contains('Newcomer') -and -not $newcomer.Contains('pottery'))
+
+    Write-Host '==> network-lookup.ps1 itself' -ForegroundColor Cyan
+    $run = Invoke-LookupScript @{ Name = @('Synthetic Sara'); Folder = $folderPath }
+    Check 'prints a profile from the people folder' (-not $run.Error -and $run.Printed.Contains("Read from the notes repo's people folder") -and $run.Printed.Contains('== Synthetic Sara'))
+    $missingPath = Join-Path $folderPath 'no-such-folder'
+    $missing = Invoke-LookupScript @{ Self = $true; Folder = $missingPath }
+    Check 'stops on a missing people folder, naming it' ($missing.Error.StartsWith("There is no people folder at $missingPath."))
+    New-Item -ItemType Directory -Path $emptyPath | Out-Null
+    Copy-Item -LiteralPath (Join-Path $folderPath 'reports.json') -Destination $emptyPath
+    $empty = Invoke-LookupScript @{ Self = $true; Folder = $emptyPath }
+    Check 'stops on a folder without people''s files, naming it' ($empty.Error.StartsWith("$emptyPath holds no person's file."))
+    Check 'never calls GitHub' ($ghCalls.Count -eq 0)
 
     Write-Host '==> Never printed' -ForegroundColor Cyan
     $printed = $everything.ToString()
     Check 'no contact value in any output' (-not $printed.Contains($email) -and -not $printed.Contains($phone))
     Check 'no assistant report in any output' (-not $printed.Contains($reportText))
 } finally {
-    Remove-Item -LiteralPath $envelopePath -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $folderPath) { Get-ChildItem -LiteralPath $folderPath -File | Remove-Item; Remove-Item -LiteralPath $folderPath }
+    foreach ($testPath in $folderPath, $emptyPath) {
+        if (Test-Path -LiteralPath $testPath) { Get-ChildItem -LiteralPath $testPath -File | Remove-Item; Remove-Item -LiteralPath $testPath }
+    }
 }
 
 if ($failures.Count) {

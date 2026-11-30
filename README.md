@@ -263,7 +263,8 @@ to the people they changed. What People keeps and what leaves the phone is in
   read the whole folder. A session that changes someone edits their file and pushes it, as the
   folder's own README says. For a change you would rather see first, `scripts/queue-draft.ps1` puts
   a draft in `people/drafts/` on GitHub; after the next sync it waits above the box on Today until
-  you tap Send, Edit, or Discard, and the phone then deletes the file.
+  you tap Send, Edit, or Discard, and the phone then deletes the file. With `-WhatIf` it says where
+  a draft would go and sends nothing.
 
 ### Moving from Network App
 

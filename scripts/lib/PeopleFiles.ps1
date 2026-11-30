@@ -1,24 +1,33 @@
 # Reading People's files in the notes repo (life) on this machine: one JSON file per person in
 # life\people\, written by Notes' People tab on the phone since 2.5 (PeopleFiles.kt there), and
-# kept current on this PC by the life-pull hooks. Used by network-lookup.ps1 and queue-draft.ps1.
-# Dot-source it. The files are plain text: nothing here asks for a passphrase.
+# kept current on this PC by the life-pull hooks. Used by network-lookup.ps1. Dot-source it.
 
 function Get-LifePeopleFolder {
     <#
     life\people beside this checkout. $PSScriptRoot is this file's folder, scripts\lib, so the
-    projects folder is three up: E:\PersonalProjects\note_taking_app\scripts\lib ->
-    E:\PersonalProjects\life\people (two up, as until 2026-11-29, found nothing and fell back to
-    Network App's backup).
+    folder that holds both checkouts is three up: <projects>\note_taking_app\scripts\lib ->
+    <projects>\life\people (two up, as until 2026-11-29, found nothing).
     #>
     $projects = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
     [IO.Path]::Combine($projects, 'life', 'people')
 }
 
 function Test-LifePeople {
-    <# Whether the folder holds people's files, that is, whether Notes has People's data. #>
+    <# Whether the folder holds at least one person's file. #>
     param([Parameter(Mandatory)][string]$Folder)
     if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { return $false }
     $null -ne (Get-ChildItem -LiteralPath $Folder -Filter '*.json' -File | Where-Object Name -ne 'reports.json' | Select-Object -First 1)
+}
+
+function Assert-LifePeople {
+    <# Stops with an error that names the folder unless it holds people's files. #>
+    param([Parameter(Mandatory)][string]$Folder)
+    if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
+        throw "There is no people folder at $Folder. Clone the notes repo beside this checkout, or give its people folder with -Folder."
+    }
+    if (-not (Test-LifePeople -Folder $Folder)) {
+        throw "$Folder holds no person's file. Pull the notes repo, or give its people folder with -Folder."
+    }
 }
 
 function ConvertFrom-RecordDate {
@@ -31,11 +40,10 @@ function ConvertFrom-RecordDate {
 
 function Get-PeopleFromLife {
     <#
-    Reads every person's file into one object shaped like Network App's backup content
-    (people, interactions, needs, capabilities, affiliations, facts), which
-    Invoke-NetworkLookup prints from. The files hold contact values since Notes 2.7, which the
-    lookup never prints (only whether one is saved), and the assistant's reports (reports.json)
-    are not read.
+    Reads every person's file into one object with a list for each kind of record (people,
+    interactions, needs, capabilities, affiliations, facts), which Invoke-NetworkLookup prints
+    from. The files hold contact values since Notes 2.7, which the lookup never prints (only
+    whether one is saved), and the assistant's reports (reports.json) are not read.
     #>
     param([Parameter(Mandatory)][string]$Folder)
     $people = [System.Collections.Generic.List[object]]::new()
@@ -73,8 +81,6 @@ function Get-PeopleFromLife {
         }
     }
     [pscustomobject]@{
-        source        = 'life'
-        schemaVersion = 10
         # When a person's file last changed on this PC, for the lookup's first line.
         exportedAt    = if ($newest -gt [DateTime]::MinValue) { [DateTimeOffset]::new($newest).ToUnixTimeMilliseconds() } else { $null }
         people        = $people.ToArray()
