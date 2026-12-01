@@ -49,18 +49,22 @@ object ReminderNotifications {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    /** What is due [today]; nothing when no event, task, late task, or question is. */
+    /**
+     * What is due [today]; nothing when no event, task, late task, or question is. Tasks that can
+     * wait are only counted, and alone they post nothing.
+     */
     fun morning(context: Context, up: Upcoming, today: LocalDate, warnings: List<String>, alert: Boolean): Boolean {
         val d = ReminderPlan.digest(up, today)
-        if (d.eventsToday.isEmpty() && d.today.isEmpty() && d.overdue.isEmpty() && d.questions.isEmpty()) {
+        if (d.eventsToday.isEmpty() && d.first.isEmpty() && d.today.isEmpty() && d.overdue.isEmpty() && d.questions.isEmpty()) {
             cancel(context, MORNING_ID)
             return false
         }
         val body = ReminderPlan.morningMessage(up, today, warnings, hint = null).lines().drop(1).dropWhile { it.isEmpty() }
         val late = d.overdue.size + d.hidden
         val summary = listOfNotNull(
+            d.first.size.takeIf { it > 0 }?.let { "$it to do first" },
             d.eventsToday.size.takeIf { it > 0 }?.let { if (it == 1) "1 event" else "$it events" },
-            d.today.size.takeIf { it > 0 }?.let { "$it to do" },
+            d.today.size.takeIf { it > 0 }?.let { if (d.first.isEmpty()) "$it to do" else "$it more to do" },
             late.takeIf { it > 0 }?.let { "$it still open" },
             d.questions.size.takeIf { it > 0 }?.let { if (it == 1) "1 question" else "$it questions" },
         ).joinToString(" · ")

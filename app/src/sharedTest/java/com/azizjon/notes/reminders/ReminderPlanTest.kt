@@ -259,8 +259,10 @@ $questions
             listOf(
                 "Good morning! Mon 23 Nov",
                 "",
-                "Today",
+                "Do first", // a step for tomorrow's event
                 "1. Demo night: Import new Luma sign-ups",
+                "",
+                "Today",
                 "2. Alex: answer about travel support",
                 "",
                 "Still open",
@@ -290,7 +292,139 @@ $questions
         )
         val text = upcoming(events = "### 2026-11-24 18:30 · Demo night\nwhere: Gangnam\n- [ ] 2026-11-24 Bring the timing cards\n")
         val msg = ReminderPlan.morningMessage(ReminderPlan.parseUpcoming(text), d("2026-11-24"))
-        assertTrue("Today\n📅 18:30 Demo night · Gangnam\n1. Demo night: Bring the timing cards" in msg)
+        assertTrue("Do first\n1. Demo night: Bring the timing cards\n\nToday\n📅 18:30 Demo night · Gangnam\n\n" in msg)
+    }
+
+    @Test
+    fun marksAreReadAndKeptOutOfTheText() {
+        val text = upcoming(
+            events = "### 2026-11-28 14:00 · Meetup #17\n" +
+                "- [ ] 2026-11-24 (do first) Get the speaker details\n" +
+                "- [ ] 2026-11-25 (Can  Wait) Tidy the guest sheet\n" +
+                "- [ ] 2026-11-26 (do first) Ask: Who holds the timing cards?\n" +
+                "- [ ] 2026-11-27 Pack the cable (do first)\n",
+            followUps = "- [ ] (can wait)Call Sam\n",
+        )
+        assertEquals(
+            listOf(
+                Triple(Priority.FIRST, ItemKind.TASK, "Get the speaker details"),
+                Triple(Priority.WAIT, ItemKind.TASK, "Tidy the guest sheet"),
+                Triple(Priority.FIRST, ItemKind.ASK, "Ask: Who holds the timing cards?"),
+                Triple(Priority.NORMAL, ItemKind.TASK, "Pack the cable (do first)"), // a mark counts only right after the date
+                Triple(Priority.WAIT, ItemKind.FOLLOW_UP, "Call Sam"),
+            ),
+            ReminderPlan.parseUpcoming(text).items.map { Triple(it.priority, it.kind, it.text) },
+        )
+    }
+
+    @Test
+    fun stepsOfAnEventTodayOrTomorrowComeFirstUnlessTheyCanWait() {
+        val text = upcoming(
+            events = "### 2026-11-24 18:30 · Demo night\n" +
+                "- [ ] 2026-11-23 Import new Luma sign-ups\n" +
+                "- [ ] 2026-11-23 (can wait) Tidy the guest sheet\n\n" +
+                "### 2026-11-28 14:00 · Meetup #17\n" +
+                "- [ ] 2026-11-23 Write the recap plan\n",
+        )
+        val items = ReminderPlan.parseUpcoming(text).items
+        assertEquals(listOf(Priority.FIRST, Priority.WAIT, Priority.NORMAL), items.map { ReminderPlan.priority(it, d("2026-11-23")) })
+        assertEquals(listOf(Priority.NORMAL, Priority.WAIT, Priority.FIRST), items.map { ReminderPlan.priority(it, d("2026-11-27")) })
+    }
+
+    @Test
+    fun morningMessagePutsDoFirstOnTopAndOnlyCountsWhatCanWait() {
+        val text = upcoming(
+            events = "### 2026-11-24 18:30 · Demo night\n" +
+                "- [ ] 2026-11-23 Import new Luma sign-ups\n" +
+                "- [ ] 2026-11-23 (can wait) Tidy the guest sheet\n\n" +
+                "### 2026-11-28 14:00 · Meetup #17\n" +
+                "- [ ] 2026-11-21 (do first) Send the team the poster\n" +
+                "- [ ] 2026-11-22 Book the room\n" +
+                "- [ ] 2026-11-10 (do first) Something long forgotten\n" +
+                "- [ ] 2026-11-23 Write the recap plan\n",
+            followUps = "- [ ] 2026-11-23 (can wait) Add the row to meetups.md\n" +
+                "- [ ] 2026-11-20 (can wait) Sort the photos\n" +
+                "- [ ] 2026-11-30 (can wait) Not due yet\n",
+        )
+        val up = ReminderPlan.parseUpcoming(text)
+        assertEquals(
+            listOf(
+                "Good morning! Mon 23 Nov",
+                "",
+                "Do first",
+                "1. Meetup #17: Send the team the poster (due Sat)",
+                "2. Demo night: Import new Luma sign-ups",
+                "",
+                "Today",
+                "3. Meetup #17: Write the recap plan",
+                "",
+                "Still open",
+                "4. Meetup #17: Book the room (due Sun)",
+                "+1 older, still open in the list",
+                "",
+                "Coming up",
+                "Tue 24 Nov 18:30 Demo night",
+                "Sat 28 Nov 14:00 Meetup #17",
+                "",
+                "+3 that can wait, not listed here",
+                "",
+                ReminderPlan.REPLY_HINT,
+            ).joinToString("\n"),
+            ReminderPlan.morningMessage(up, d("2026-11-23")),
+        )
+        assertEquals(
+            listOf("Sort the photos", "Tidy the guest sheet", "Add the row to meetups.md"),
+            ReminderPlan.digest(up, d("2026-11-23")).wait.map { it.text },
+        )
+    }
+
+    @Test
+    fun eveningMessageOnlyCountsWhatCanWait() {
+        val text = upcoming(
+            events = "### 2026-11-28 14:00 · Meetup #17\n" +
+                "- [ ] 2026-11-27 Pack the HDMI cable\n" +
+                "- [ ] 2026-11-27 (can wait) Tidy the guest sheet\n" +
+                "- [ ] 2026-11-25 (can wait) Sort last month's photos\n" +
+                "- [ ] 2026-11-28 (do first) Welcome people at the door\n",
+        )
+        assertEquals(
+            listOf(
+                "Tomorrow: Meetup #17, Sat 28 Nov 14:00",
+                "",
+                "Tonight and tomorrow",
+                "1. Pack the HDMI cable",
+                "2. Welcome people at the door",
+                "",
+                "+2 that can wait, not listed here",
+                "",
+                ReminderPlan.REPLY_HINT,
+            ).joinToString("\n"),
+            ReminderPlan.eveningMessage(ReminderPlan.parseUpcoming(text), d("2026-11-27")),
+        )
+    }
+
+    @Test
+    fun aDayWithOnlyStepsToDoFirstOrThatCanWait() {
+        val first = upcoming(events = "### 2026-11-24 · Demo night\n- [ ] 2026-11-23 Pack the timing cards\n")
+        assertEquals(
+            listOf(
+                "Good morning! Mon 23 Nov",
+                "",
+                "Do first",
+                "1. Demo night: Pack the timing cards",
+                "",
+                "Coming up",
+                "Tue 24 Nov Demo night",
+                "",
+                ReminderPlan.REPLY_HINT,
+            ).joinToString("\n"),
+            ReminderPlan.morningMessage(ReminderPlan.parseUpcoming(first), d("2026-11-23")),
+        )
+        val wait = upcoming(followUps = "- [ ] 2026-11-23 (can wait) Sort the photos\n")
+        assertEquals(
+            "Good morning! Mon 23 Nov\n\nNothing due today.\n\n+1 that can wait, not listed here",
+            ReminderPlan.morningMessage(ReminderPlan.parseUpcoming(wait), d("2026-11-23")),
+        )
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.azizjon.notes.reminders.Digest
 import com.azizjon.notes.reminders.Item
 import com.azizjon.notes.reminders.ItemKind
 import com.azizjon.notes.reminders.ItemRef
+import com.azizjon.notes.reminders.Priority
 import com.azizjon.notes.reminders.ReminderEdits
 import com.azizjon.notes.reminders.ReminderPlan
 import com.azizjon.notes.reminders.Reminders
@@ -65,12 +66,13 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
                 text == null -> TodayState.NoList
                 else -> {
                     val up = ReminderPlan.parseUpcoming(text)
+                    val digest = ReminderPlan.digest(up, today)
                     TodayState.Ready(
                         up = up,
-                        digest = ReminderPlan.digest(up, today),
+                        digest = digest,
                         day = today,
                         clash = TextMerge.hasConflict(text),
-                        allLate = if (allLate) lateTasks(up, today) else null,
+                        allLate = if (allLate) lateTasks(up, digest) else null,
                     )
                 }
             }
@@ -117,6 +119,27 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
         }
     }
 
+    /** Marks the item "do first" or "can wait", or takes its mark away ([Priority.NORMAL]). */
+    fun setPriority(up: Upcoming, item: Item, priority: Priority) {
+        val ref = ReminderEdits.ref(up, item)
+        val label = ReminderPlan.label(item)
+        val before = item.priority
+        viewModelScope.launch {
+            when (val result = reminders.setPriority(ref, label, priority)) {
+                ChangeResult.DONE -> {
+                    val after = ReminderEdits.setPriority(ref.raw, ItemRef(0, ref.raw), priority)?.let { ItemRef(ref.line, it) }
+                    val verb = when (priority) {
+                        Priority.FIRST -> "Do first"
+                        Priority.WAIT -> "Can wait"
+                        Priority.NORMAL -> "Mark taken off"
+                    }
+                    _messages.emit(TodayMessage("$verb: ${ReminderPlan.plainText(item)}", after?.let { { priorityBack(it, label, before) } }))
+                }
+                else -> _messages.emit(problem(result))
+            }
+        }
+    }
+
     /** Ticks a question and keeps the answer in the list's inbox, for the next Claude session. */
     fun answer(up: Upcoming, item: Item, answer: String) {
         val ref = ReminderEdits.ref(up, item)
@@ -149,6 +172,12 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
         }
     }
 
+    private fun priorityBack(ref: ItemRef, label: String, priority: Priority) {
+        viewModelScope.launch {
+            reminders.setPriority(ref, label, priority).takeIf { it != ChangeResult.DONE }?.let { _messages.emit(problem(it)) }
+        }
+    }
+
     private fun moveBack(ref: ItemRef, label: String, to: LocalDate) {
         viewModelScope.launch {
             reminders.move(ref, label, to).takeIf { it != ChangeResult.DONE }?.let { _messages.emit(problem(it)) }
@@ -165,10 +194,14 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
     )
 
     companion object {
-        /** Every late task, oldest first, for "Show older". */
-        fun lateTasks(up: Upcoming, today: LocalDate): List<Item> = up.items
-            .filter { it.open && it.kind != ItemKind.ASK && it.event?.cancelled != true && (it.date?.isBefore(today) == true) }
-            .sortedBy { it.date }
+        /** Every late task, oldest first, for "Show older": all but those under "Do first" and "Can wait". */
+        fun lateTasks(up: Upcoming, digest: Digest): List<Item> {
+            val elsewhere = (digest.first + digest.wait).toSet()
+            return up.items
+                .filter { it.open && it.kind != ItemKind.ASK && it.event?.cancelled != true && (it.date?.isBefore(digest.day) == true) }
+                .filter { it !in elsewhere }
+                .sortedBy { it.date }
+        }
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer { TodayViewModel((this[APPLICATION_KEY] as NotesApplication).reminders) }

@@ -165,6 +165,13 @@ move it to another day; tap a question to answer it, typed or spoken. Each chang
 line and is a commit of its own, synced like any edit; while the list holds both versions of a
 clash, Today changes nothing until you settle it.
 
+So the few things that matter stand out, a task can be marked right after its date:
+`- [ ] 2026-12-01 (do first) Pre-register before Friday` or `(can wait)`. Today shows the tasks to do
+first in a red box at the top, with the tasks of an event that is today or tomorrow among them
+unless they are marked to wait, and folds the ones that can wait into one line at the bottom,
+"Can wait (3)", which opens with a tap. A task's menu sets or takes away either mark. The
+reminders below list the tasks to do first at the top and only count the ones that can wait.
+
 At 8:00 a notification lists what is due, and at 20:00 the evening before an event another lists
 what to prepare; tapping either opens Today. They come from exact alarms, set again after a restart
 or a change of the clock, and a reminder missed while the phone was off comes when it starts, until

@@ -65,6 +65,23 @@ class ReminderEditsTest {
     }
 
     @Test
+    fun marksAreAddedChangedAndTakenAway() {
+        val first = ReminderEdits.setPriority(list, refOf(list, "HDMI"), Priority.FIRST)!!
+        assertEquals(list.replace("- [ ] 2026-11-27 Pack", "- [ ] 2026-11-27 (do first) Pack"), first)
+        val wait = ReminderEdits.setPriority(first, refOf(first, "HDMI"), Priority.WAIT)!!
+        assertEquals(list.replace("- [ ] 2026-11-27 Pack", "- [ ] 2026-11-27 (can wait) Pack"), wait)
+        assertEquals(list, ReminderEdits.setPriority(wait, refOf(wait, "HDMI"), Priority.NORMAL))
+        assertEquals(
+            list.replace("- [ ] Call Sam", "- [ ] (can wait) Call Sam"),
+            ReminderEdits.setPriority(list, refOf(list, "Sam"), Priority.WAIT),
+        )
+        // A mark stays right after the date when the item moves.
+        val moved = ReminderEdits.move(wait, refOf(wait, "HDMI"), LocalDate.parse("2026-11-29"))!!
+        assertEquals(list.replace("- [ ] 2026-11-27 Pack", "- [ ] 2026-11-29 (can wait) Pack"), moved)
+        assertEquals(Priority.WAIT, ReminderPlan.parseUpcoming(moved).items.first { "HDMI" in it.text }.priority)
+    }
+
+    @Test
     fun windowsLineEndingsSurvive() {
         val crlf = list.replace("\n", "\r\n")
         val done = ReminderEdits.setMark(crlf, refOf(crlf, "HDMI"), 'x')!!

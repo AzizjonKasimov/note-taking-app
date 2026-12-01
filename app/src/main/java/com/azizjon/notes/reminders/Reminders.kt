@@ -72,6 +72,17 @@ class Reminders(private val context: Context, private val life: LifeRepository) 
         }
     }
 
+    suspend fun setPriority(ref: ItemRef, label: String, priority: Priority): ChangeResult {
+        val what = when (priority) {
+            Priority.FIRST -> "do first"
+            Priority.WAIT -> "can wait"
+            Priority.NORMAL -> "no mark"
+        }
+        return change("Reminders: $what: $label") { text, _ ->
+            ReminderEdits.setPriority(text, ref, priority)?.let { mapOf(UPCOMING to it) }
+        }
+    }
+
     suspend fun move(ref: ItemRef, label: String, to: LocalDate): ChangeResult =
         change("Reminders: moved to $to: $label") { text, _ ->
             ReminderEdits.move(text, ref, to)?.let { mapOf(UPCOMING to it) }

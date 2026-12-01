@@ -24,13 +24,19 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -38,6 +44,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,12 +65,15 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -75,6 +85,7 @@ import com.azizjon.notes.life.SyncStatus
 import com.azizjon.notes.reminders.Event
 import com.azizjon.notes.reminders.Item
 import com.azizjon.notes.reminders.ItemKind
+import com.azizjon.notes.reminders.Priority
 import com.azizjon.notes.reminders.ReminderNotifications
 import com.azizjon.notes.reminders.ReminderPlan
 import com.azizjon.notes.reminders.Upcoming
@@ -133,6 +144,7 @@ fun TodayScreen(
     var answering by remember { mutableStateOf<Pair<Upcoming, Item>?>(null) }
     var moving by remember { mutableStateOf<Pair<Upcoming, Item>?>(null) }
     var openEventLine by rememberSaveable { mutableStateOf<Int?>(null) }
+    var waitOpen by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
@@ -157,6 +169,7 @@ fun TodayScreen(
         onMoveTomorrow = { up, item, today -> viewModel.move(up, item, today.plusDays(1)) },
         onMove = { up, item -> moving = up to item },
         onAnswer = { up, item -> answering = up to item },
+        onPriority = { up, item, priority -> viewModel.setPriority(up, item, priority) },
     )
 
     Scaffold(
@@ -214,7 +227,14 @@ fun TodayScreen(
                 if (!canPost && viewModel.remindersOn) item { NotificationsCard(context) { canPost = ReminderNotifications.canPost(context) } }
                 if (s.clash) item { ClashCard(onOpenList) }
                 viewModel.warnings.takeIf { it.isNotEmpty() }?.let { warnings -> item { WarningsCard(warnings) } }
-                todayContent(s, actions, onOpenEvent = { openEventLine = it.line }, onToggleLate = viewModel::toggleAllLate)
+                todayContent(
+                    s,
+                    actions,
+                    onOpenEvent = { openEventLine = it.line },
+                    onToggleLate = viewModel::toggleAllLate,
+                    waitOpen = waitOpen,
+                    onToggleWait = { waitOpen = !waitOpen },
+                )
             }
         }
     }
@@ -257,21 +277,33 @@ private class ItemActions(
     val onMoveTomorrow: (Upcoming, Item, LocalDate) -> Unit,
     val onMove: (Upcoming, Item) -> Unit,
     val onAnswer: (Upcoming, Item) -> Unit,
+    val onPriority: (Upcoming, Item, Priority) -> Unit,
 )
 
+/**
+ * The screen's lists, in the morning reminder's order: what to do first in a box of its own at the
+ * top, then the rest of today, and what can wait folded into one line at the bottom.
+ */
 private fun LazyListScope.todayContent(
     s: TodayState.Ready,
     actions: ItemActions,
     onOpenEvent: (Event) -> Unit,
     onToggleLate: () -> Unit,
+    waitOpen: Boolean,
+    onToggleWait: () -> Unit,
 ) {
     val d = s.digest
-    section("Today")
-    if (d.eventsToday.isEmpty() && d.today.isEmpty()) {
-        item { Hint("Nothing due today.") }
+    if (d.first.isNotEmpty()) {
+        item(key = "first") { DoFirstBox(s.up, d.first, s.day, actions) }
     }
-    items(d.eventsToday, key = { "event-${it.line}" }) { ev -> EventRow(ev, ReminderPlan.eventLine(ev), onClick = { onOpenEvent(ev) }) }
-    items(d.today, key = { "today-${it.line}" }) { item -> ItemRow(s.up, item, s.day, actions, due = false) }
+    if (d.eventsToday.isNotEmpty() || d.today.isNotEmpty() || d.first.isEmpty()) {
+        section("Today")
+        if (d.eventsToday.isEmpty() && d.today.isEmpty()) {
+            item { Hint("Nothing due today.") }
+        }
+        items(d.eventsToday, key = { "event-${it.line}" }) { ev -> EventRow(ev, ReminderPlan.eventLine(ev), onClick = { onOpenEvent(ev) }) }
+        items(d.today, key = { "today-${it.line}" }) { item -> ItemRow(s.up, item, s.day, actions, due = false) }
+    }
 
     val late = s.allLate ?: d.overdue
     if (late.isNotEmpty() || d.hidden > 0) {
@@ -297,6 +329,62 @@ private fun LazyListScope.todayContent(
             val title = "${ReminderPlan.fmtDay(ev.date)}${ev.time?.let { " $it" } ?: ""} · ${ev.title}"
             EventRow(ev, title, onClick = { onOpenEvent(ev) })
         }
+    }
+
+    if (d.wait.isNotEmpty()) {
+        item(key = "wait") { CanWaitHeader(d.wait.size, waitOpen, onToggleWait) }
+        if (waitOpen) {
+            items(d.wait, key = { "wait-${it.line}" }) { item ->
+                ItemRow(s.up, item, s.day, actions, due = item.date?.isBefore(s.day) == true)
+            }
+        }
+    }
+}
+
+/** The tasks to do first, in a tinted box at the top of the screen. */
+@Composable
+private fun DoFirstBox(up: Upcoming, items: List<Item>, today: LocalDate, actions: ItemActions) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(
+            "Do first",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
+        )
+        items.forEach { item ->
+            key(item.line) { ItemRow(up, item, today, actions, due = item.date?.isBefore(today) == true) }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** The one line that holds what can wait; a tap shows or hides them. */
+@Composable
+private fun CanWaitHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Can wait ($count)",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = if (open) "Hide what can wait" else "Show what can wait",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -346,6 +434,14 @@ private fun EventRow(ev: Event, title: String, onClick: () -> Unit) {
 private fun ItemRow(up: Upcoming, item: Item, today: LocalDate, actions: ItemActions, due: Boolean, showEvent: Boolean = true) {
     var menu by remember { mutableStateOf(false) }
     val isAsk = item.kind == ItemKind.ASK
+    // A red box for what to do first; a faint box and grey text for what can wait.
+    val shown = if (isAsk) Priority.NORMAL else ReminderPlan.priority(item, today)
+    val boxColors = when (shown) {
+        Priority.FIRST -> CheckboxDefaults.colors(uncheckedColor = MaterialTheme.colorScheme.error)
+        Priority.WAIT -> CheckboxDefaults.colors(uncheckedColor = MaterialTheme.colorScheme.outline)
+        Priority.NORMAL -> CheckboxDefaults.colors()
+    }
+    val textColor = if (shown == Priority.WAIT) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
     val note = listOfNotNull(
         item.event?.title?.takeIf { showEvent },
         item.date?.takeIf { due || it != today }?.let { "due ${ReminderPlan.fmtWhen(it, today)}" },
@@ -361,11 +457,13 @@ private fun ItemRow(up: Upcoming, item: Item, today: LocalDate, actions: ItemAct
             checked = item.mark == 'x',
             enabled = item.open,
             onCheckedChange = { if (item.open) actions.onDone(up, item) },
+            colors = boxColors,
         )
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 ReminderPlan.plainText(item),
                 style = MaterialTheme.typography.bodyLarge,
+                color = textColor,
                 textDecoration = if (item.mark == '-') TextDecoration.LineThrough else null,
             )
             if (note.isNotEmpty()) {
@@ -384,10 +482,53 @@ private fun ItemRow(up: Upcoming, item: Item, today: LocalDate, actions: ItemAct
                     DropdownMenuItem(text = { Text("Skip") }, onClick = { menu = false; actions.onSkip(up, item) })
                     DropdownMenuItem(text = { Text("Move to tomorrow") }, onClick = { menu = false; actions.onMoveTomorrow(up, item, today) })
                     DropdownMenuItem(text = { Text("Move to another day…") }, onClick = { menu = false; actions.onMove(up, item) })
+                    if (!isAsk) {
+                        HorizontalDivider()
+                        // A tap on the ticked choice takes the mark away. A step of an event today or
+                        // tomorrow is "do first" without a mark, so that choice only says why.
+                        val auto = shown == Priority.FIRST && item.priority != Priority.FIRST
+                        PriorityChoice(
+                            "Do first",
+                            ticked = shown == Priority.FIRST,
+                            note = if (auto) "Its event is today or tomorrow" else null,
+                            enabled = !auto,
+                        ) {
+                            menu = false
+                            actions.onPriority(up, item, if (item.priority == Priority.FIRST) Priority.NORMAL else Priority.FIRST)
+                        }
+                        PriorityChoice("Can wait", ticked = shown == Priority.WAIT) {
+                            menu = false
+                            actions.onPriority(up, item, if (item.priority == Priority.WAIT) Priority.NORMAL else Priority.WAIT)
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** "Do first" or "Can wait" in an item's menu, with a tick when it is the item's. */
+@Composable
+private fun PriorityChoice(label: String, ticked: Boolean, note: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(label)
+                if (note != null) {
+                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        leadingIcon = {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = if (ticked) "Chosen" else null,
+                modifier = Modifier.alpha(if (ticked) 1f else 0f),
+            )
+        },
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
 
 @Composable

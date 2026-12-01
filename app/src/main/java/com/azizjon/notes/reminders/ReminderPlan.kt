@@ -35,7 +35,13 @@ class Event(val line: Int, val date: LocalDate, val time: String?, val title: St
 
 enum class ItemKind { TASK, ASK, FOLLOW_UP }
 
-/** One `- [ ] YYYY-MM-DD text` line: [mark] is ' ' (open), 'x' (done), or '-' (skipped). */
+/** How much an item matters: marked in the list with `(do first)` or `(can wait)` right after its date. */
+enum class Priority { FIRST, NORMAL, WAIT }
+
+/**
+ * One `- [ ] YYYY-MM-DD text` line: [mark] is ' ' (open), 'x' (done), or '-' (skipped); [priority]
+ * is its `(do first)` or `(can wait)` mark, and [text] what follows the mark.
+ */
 class Item(
     val line: Int,
     val mark: Char,
@@ -43,6 +49,7 @@ class Item(
     val text: String,
     val kind: ItemKind,
     val event: Event?,
+    val priority: Priority = Priority.NORMAL,
 ) {
     val open: Boolean get() = mark == ' '
 }
@@ -59,10 +66,15 @@ class Upcoming(
 class Digest(
     val day: LocalDate,
     val eventsToday: List<Event>,
+    /** Tasks to do first ([ReminderPlan.priority]), due today or up to a week ago, oldest first. */
+    val first: List<Item>,
+    /** The other tasks due today, except those that can wait. */
     val today: List<Item>,
     val overdue: List<Item>,
-    /** Open items left out of [overdue]: older than a week, or past the first six. */
+    /** Late tasks left out of [first], [overdue], and [wait]: older than a week, or past the first six. */
     val hidden: Int,
+    /** Tasks marked `(can wait)`, due today or up to a week ago: the reminder only counts them. */
+    val wait: List<Item>,
     val questions: List<Item>,
     val coming: List<Event>,
 )
@@ -107,6 +119,7 @@ object ReminderPlan {
     private val COMMENT_RE = Regex("""\s+#\s.*$""")
     private val WORD_SPLIT_RE = Regex("""[,\s]+""")
     private val ASK_PREFIX_RE = Regex("""^ask:\s*""", RegexOption.IGNORE_CASE)
+    private val PRIORITY_RE = Regex("""^\((do\s+first|can\s+wait)\)\s*""", RegexOption.IGNORE_CASE)
 
     // ---- Lines ----
 
@@ -250,6 +263,13 @@ object ReminderPlan {
 
     // ---- The upcoming list ----
 
+    /** An item's `(do first)` or `(can wait)` mark, and its text without it. */
+    fun splitPriority(text: String): Pair<Priority, String> {
+        val m = PRIORITY_RE.find(text) ?: return Priority.NORMAL to text
+        val priority = if (m.groupValues[1].lowercase().startsWith("do")) Priority.FIRST else Priority.WAIT
+        return priority to text.substring(m.range.last + 1)
+    }
+
     fun parseUpcoming(text: String): Upcoming {
         val lines = splitLines(text)
         val events = ArrayList<Event>()
@@ -281,7 +301,7 @@ object ReminderPlan {
             }
             val item = ITEM_RE.matchEntire(line)
             if (item != null) {
-                val text = item.groupValues[3]
+                val (priority, text) = splitPriority(item.groupValues[3])
                 val owner = current
                 val kind = when {
                     section == "events" && owner != null ->
@@ -290,7 +310,7 @@ object ReminderPlan {
                     section.startsWith("follow") -> ItemKind.FOLLOW_UP
                     else -> continue // a checkbox in the intro or elsewhere is not a reminder
                 }
-                val entry = Item(i, item.groupValues[1].lowercase()[0], date(item.groups[2]?.value), text, kind, owner)
+                val entry = Item(i, item.groupValues[1].lowercase()[0], date(item.groups[2]?.value), text, kind, owner, priority)
                 items += entry
                 owner?.items?.add(entry)
                 continue
@@ -423,11 +443,27 @@ object ReminderPlan {
         return "${ev.time?.let { "$it " } ?: ""}${ev.title}${if (where.isNotEmpty()) " · $where" else ""}"
     }
 
+    /**
+     * How much [item] matters on [today]: its mark, or [Priority.FIRST] for an unmarked step of an
+     * event that is today or tomorrow, since those steps cannot wait.
+     */
+    fun priority(item: Item, today: LocalDate): Priority {
+        if (item.priority != Priority.NORMAL) return item.priority
+        val day = item.event?.date ?: return Priority.NORMAL
+        return if (day == today || day == today.plusDays(1)) Priority.FIRST else Priority.NORMAL
+    }
+
     fun digest(up: Upcoming, today: LocalDate): Digest {
         val live = up.items.filter { it.open && it.date != null && it.event?.cancelled != true }
         val tasks = live.filter { it.kind != ItemKind.ASK }
-        val late = tasks.filter { it.date!! < today }.sortedByDescending { it.date }
-        val recent = late.filter { ChronoUnit.DAYS.between(it.date!!, today) <= OVERDUE_DAYS }.take(MAX_OVERDUE)
+        fun daysLate(item: Item) = ChronoUnit.DAYS.between(item.date!!, today)
+        fun dueThisWeek(item: Item) = daysLate(item) in 0L..OVERDUE_DAYS.toLong()
+        val first = tasks.filter { priority(it, today) == Priority.FIRST && dueThisWeek(it) }.sortedBy { it.date }
+        val wait = tasks.filter { priority(it, today) == Priority.WAIT && dueThisWeek(it) }.sortedBy { it.date }
+        val normal = tasks.filter { priority(it, today) == Priority.NORMAL }
+        val late = normal.filter { it.date!! < today }.sortedByDescending { it.date }
+        val recent = late.filter { daysLate(it) <= OVERDUE_DAYS }.take(MAX_OVERDUE)
+        val olderMarked = tasks.count { priority(it, today) != Priority.NORMAL && daysLate(it) > OVERDUE_DAYS }
         val asks = live
             .filter { it.kind == ItemKind.ASK && it.date!! <= today && ChronoUnit.DAYS.between(it.date, today) <= QUESTION_DAYS }
             .sortedBy { it.date }
@@ -435,9 +471,11 @@ object ReminderPlan {
         return Digest(
             day = today,
             eventsToday = events.filter { it.date == today }.sortedBy { it.time.orEmpty() },
-            today = tasks.filter { it.date == today },
+            first = first,
+            today = normal.filter { it.date == today },
             overdue = recent.sortedBy { it.date },
-            hidden = late.size - recent.size,
+            hidden = late.size - recent.size + olderMarked,
+            wait = wait,
             questions = asks.take(MAX_QUESTIONS),
             coming = events
                 .filter { it.date > today && it.date <= today.plusDays(COMING_DAYS.toLong()) }
@@ -454,11 +492,15 @@ object ReminderPlan {
             n++
             out += "$n. $text"
         }
+        if (d.first.isNotEmpty()) {
+            out += listOf("", "Do first")
+            d.first.forEach { add(label(it) + if (it.date!! < today) " (due ${fmtWhen(it.date, today)})" else "") }
+        }
         if (d.eventsToday.isNotEmpty() || d.today.isNotEmpty()) {
             out += listOf("", "Today")
             out += d.eventsToday.map { "📅 ${eventLine(it)}" }
             d.today.forEach { add(label(it)) }
-        } else {
+        } else if (d.first.isEmpty()) {
             out += listOf("", "Nothing due today.")
         }
         if (d.overdue.isNotEmpty()) {
@@ -474,6 +516,7 @@ object ReminderPlan {
             out += listOf("", "Coming up")
             out += d.coming.map { "${fmtDay(it.date)}${it.time?.let { t -> " $t" } ?: ""} ${it.title}" }
         }
+        if (d.wait.isNotEmpty()) out += listOf("", "+${d.wait.size} that can wait, not listed here")
         warnings.forEach { out += listOf("", "⚠️ $it") }
         if (n > 0 && hint != null) out += listOf("", hint)
         return out.joinToString("\n")
@@ -491,9 +534,14 @@ object ReminderPlan {
             out += "Tomorrow: ${ev.title}, ${fmtDay(ev.date)}${ev.time?.let { " $it" } ?: ""}"
             ev.meta["where"]?.takeIf { it.isNotEmpty() }?.let { out += "Where: $it" }
             val live = ev.items.filter { it.open && it.date != null }
-            val now = live.filter { it.kind != ItemKind.ASK && (it.date == today || it.date == tomorrow) }
-            val lateAll = live
-                .filter { it.kind != ItemKind.ASK && it.date!! < today && ChronoUnit.DAYS.between(it.date, today) <= OVERDUE_DAYS }
+            // Tasks marked "(can wait)" are only counted, as in the morning message.
+            val tasks = live.filter { it.kind != ItemKind.ASK && it.priority != Priority.WAIT }
+            val waiting = live.count {
+                it.kind != ItemKind.ASK && it.priority == Priority.WAIT && ChronoUnit.DAYS.between(it.date!!, today) in -1L..OVERDUE_DAYS.toLong()
+            }
+            val now = tasks.filter { it.date == today || it.date == tomorrow }
+            val lateAll = tasks
+                .filter { it.date!! < today && ChronoUnit.DAYS.between(it.date, today) <= OVERDUE_DAYS }
                 .sortedByDescending { it.date }
             val late = lateAll.take(MAX_OVERDUE) // the most recent ones, as in the morning
             val asks = live.filter { it.kind == ItemKind.ASK && it.date!! <= tomorrow }.take(MAX_QUESTIONS)
@@ -511,6 +559,7 @@ object ReminderPlan {
                 }
                 if (lateNote && lateAll.size > late.size) out += "+${lateAll.size - late.size} older, still open in the list"
             }
+            if (waiting > 0) out += listOf("", "+$waiting that can wait, not listed here")
         }
         if (n > 0 && hint != null) out += listOf("", hint)
         return out.joinToString("\n")

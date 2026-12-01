@@ -17,6 +17,10 @@ object ReminderEdits {
     private val MARK_RE = Regex("""^(\s*-\s*\[)[ xX-](\].*)$""")
     private val DATED_RE = Regex("""^(\s*-\s*\[[ xX-]\]\s*)\d{4}-\d{2}-\d{2}(\s.*)$""")
     private val UNDATED_RE = Regex("""^(\s*-\s*\[[ xX-]\]\s*)(.*)$""")
+    private val PRIORITY_RE = Regex(
+        """^(\s*-\s*\[[ xX-]\]\s*(?:\d{4}-\d{2}-\d{2}\s+)?)(?:\((?:do\s+first|can\s+wait)\)\s*)?(.*)$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun ref(up: Upcoming, item: Item) = ItemRef(item.line, up.lines[item.line])
 
@@ -29,6 +33,18 @@ object ReminderEdits {
     fun move(text: String, ref: ItemRef, to: LocalDate): String? = change(text, ref) { line ->
         DATED_RE.matchEntire(line)?.let { it.groupValues[1] + to + it.groupValues[2] }
             ?: UNDATED_RE.matchEntire(line)?.let { "${it.groupValues[1]}$to ${it.groupValues[2]}" }
+    }
+
+    /** Marks the item `(do first)` or `(can wait)` right after its date, or takes its mark away. */
+    fun setPriority(text: String, ref: ItemRef, priority: Priority): String? = change(text, ref) { line ->
+        PRIORITY_RE.matchEntire(line)?.let {
+            val mark = when (priority) {
+                Priority.FIRST -> "(do first) "
+                Priority.WAIT -> "(can wait) "
+                Priority.NORMAL -> ""
+            }
+            it.groupValues[1] + mark + it.groupValues[2]
+        }
     }
 
     /** The item's line now: where it was if that line is unchanged, else the one line equal to it. */
