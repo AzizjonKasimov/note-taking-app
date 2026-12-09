@@ -32,7 +32,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import javax.net.ssl.SSLException
 
-/** A Markdown note of the repo, as the list shows it. */
+/** A Markdown note of the repo, or a phone page such as a cooking guide, as the list shows it. */
 data class NoteEntry(
     val path: String,
     val title: String,
@@ -42,7 +42,10 @@ data class NoteEntry(
     val changedAt: Long,
     /** True while the note holds both versions of a clash between conflict markers. */
     val conflicted: Boolean,
+    /** The note's Markdown; for a page, the words it shows (for search). */
     val text: String,
+    /** True for a phone page ([Pages]), which opens in the guide viewer. */
+    val page: Boolean = false,
 )
 
 sealed interface Connection {
@@ -394,8 +397,8 @@ class LifeRepository(
     private suspend fun noteChanged(path: String) {
         localEdits[path] = System.currentTimeMillis()
         dirtySinceSync = true
-        // Only Markdown files are notes: People's files in `people/` are data, kept out of the list.
-        if (!path.endsWith(".md", ignoreCase = true)) return
+        // Only Markdown files and phone pages are listed: People's files in `people/` are data.
+        if (!path.endsWith(".md", ignoreCase = true) && !Pages.isListed(path)) return
         val entry = withContext(Dispatchers.IO) { entryFor(path) }
         _notes.update { list ->
             val rest = list.orEmpty().filterNot { it.path == path }
@@ -456,7 +459,7 @@ class LifeRepository(
             times = treeLock.withLock {
                 runCatching { Git.open(workDir).use { changeTimes.update(it.repository) } }.getOrDefault(times)
             }
-            files.listMarkdown().mapNotNull { entryFor(it) }
+            (files.listMarkdown() + files.listPages()).mapNotNull { entryFor(it) }
         }
         _notes.value = list.sortedByDescending { it.changedAt }
     }
@@ -465,14 +468,16 @@ class LifeRepository(
         val text = runCatching { files.read(path) }.getOrNull() ?: return null
         val changedAt = maxOf(localEdits[path] ?: 0L, times[path] ?: 0L)
             .takeIf { it > 0L } ?: files.file(path).lastModified()
+        val page = Pages.isPage(path)
         return NoteEntry(
             path = path,
-            title = noteTitle(path, text),
+            title = if (page) Pages.title(path, text) else noteTitle(path, text),
             folder = if ('/' in path) path.substringBefore('/') else "",
-            preview = notePreview(text),
+            preview = if (page) Pages.preview(text) else notePreview(text),
             changedAt = changedAt,
             conflicted = TextMerge.hasConflict(text),
-            text = text,
+            text = if (page) Pages.text(text) else text,
+            page = page,
         )
     }
 

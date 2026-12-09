@@ -292,7 +292,8 @@ private fun NoteRow(
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                text = note.title.ifBlank { "Untitled" },
+                // A page, such as a cooking guide, opens in the guide viewer rather than as a note.
+                text = (if (note.page) "📱 " else "") + note.title.ifBlank { "Untitled" },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -322,7 +323,7 @@ private fun NoteRow(
                     Spacer(Modifier.size(8.dp))
                 }
                 Text(
-                    text = note.path.substringBeforeLast('/', ""),
+                    text = (if (note.page) "Guide · " else "") + note.path.substringBeforeLast('/', ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

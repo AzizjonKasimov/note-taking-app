@@ -1,6 +1,7 @@
 package com.azizjon.notes.ui
 
 import android.net.Uri
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +24,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.azizjon.notes.NotesApplication
 import com.azizjon.notes.life.Connection
+import com.azizjon.notes.life.Pages
 import com.azizjon.notes.people.ui.NetworkViewModel
 import com.azizjon.notes.people.ui.PeopleApp
 import com.azizjon.notes.reminders.Reminders
@@ -34,6 +36,7 @@ object Routes {
     const val TODAY = "today"
     const val LIST = "list"
     const val EDIT = "edit"
+    const val GUIDE = "guide"
     const val SETTINGS = "settings"
     const val TRASH = "trash"
     const val PEOPLE = "people"
@@ -42,6 +45,11 @@ object Routes {
     const val ARG_VOICE = "voice"
     fun edit(path: String, isNew: Boolean = false, voice: Boolean = false) =
         "$EDIT?$ARG_PATH=${Uri.encode(path)}&$ARG_NEW=$isNew&$ARG_VOICE=$voice"
+
+    fun guide(path: String) = "$GUIDE?$ARG_PATH=${Uri.encode(path)}"
+
+    /** Where a file of the repo opens: a page in the guide viewer, a note in its read view. */
+    fun open(path: String) = if (Pages.isPage(path)) guide(path) else edit(path)
 }
 
 /**
@@ -149,6 +157,7 @@ private fun NotesNavGraph(
                 onSync = viewModel::syncNow,
                 onOpenList = { navController.navigate(Routes.edit(Reminders.UPCOMING)) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenFile = { path -> navController.navigate(Routes.open(path)) },
                 bottomBar = {
                     AssistantBar(
                         session = app.assistant,
@@ -159,7 +168,7 @@ private fun NotesNavGraph(
                             people.openPerson(id)
                             selectTab(MainTab.PEOPLE)
                         },
-                        onOpenFile = { path -> navController.navigate(Routes.edit(path)) },
+                        onOpenFile = { path -> navController.navigate(Routes.open(path)) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                         tabs = { MainTabs(MainTab.TODAY, ::selectTab) },
                     )
@@ -171,7 +180,7 @@ private fun NotesNavGraph(
                 viewModel = viewModel,
                 onAddNote = { addNote(voice = false) },
                 onAddVoiceNote = { addNote(voice = true) },
-                onOpenNote = { path -> navController.navigate(Routes.edit(path)) },
+                onOpenNote = { path -> navController.navigate(Routes.open(path)) },
                 onOpenTrash = { navController.navigate(Routes.TRASH) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 bottomBar = { MainTabs(MainTab.NOTES, ::selectTab) },
@@ -209,6 +218,22 @@ private fun NotesNavGraph(
                         }
                     }
                 },
+            )
+        }
+        composable(
+            route = "${Routes.GUIDE}?${Routes.ARG_PATH}={${Routes.ARG_PATH}}",
+            arguments = listOf(
+                navArgument(Routes.ARG_PATH) {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            GuideScreen(
+                viewModel = viewModel,
+                path = backStackEntry.arguments?.getString(Routes.ARG_PATH).orEmpty(),
+                darkTheme = themeMode.isDark(isSystemInDarkTheme()),
+                onBack = { if (!navController.popBackStack()) showToday() },
             )
         }
         composable(Routes.SETTINGS) {

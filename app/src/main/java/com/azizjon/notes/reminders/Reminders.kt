@@ -46,6 +46,10 @@ class Reminders(private val context: Context, private val life: LifeRepository) 
     /** Whether the notes index is read, so a null [listText] means the repo has no list. */
     val indexRead: Flow<Boolean> = life.notes.map { it != null }.distinctUntilChanged()
 
+    /** The title of each note and listed page, by path, for the files events name ([EventFiles]). */
+    val fileTitles: Flow<Map<String, String>> =
+        life.notes.map { notes -> notes.orEmpty().associate { it.path to it.title } }.distinctUntilChanged()
+
     private val _openToday = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** A reminder was tapped while the app was open: it should show Today. */

@@ -21,6 +21,11 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
 - Today and reminders: the app opens on what is due from the repo's reminder list
   (`reminders/upcoming.md`), and reminds you at 8:00 and at 20:00 the evening before an event
   (see below)
+- Files at hand: an event in the list can name the files it needs (`open: <path>`), such as a prep
+  sheet for a meeting, and Today shows a button that opens each one
+- Phone guides: self-contained HTML pages in a `guides/` folder, such as cooking guides with an
+  ingredient checklist, pictures, and timers, open in a locked-down viewer that keeps the screen on
+  while a timer runs and vibrates when one ends (see below)
 - Tell me anything: a box on Today where you type, say, or photograph anything, and one AI assistant
   files it in your repo or on the people it is about, each change with Undo (see below)
 - People (Network App until 2.5): a memory of the people you know, with a check-in, kept in your
@@ -172,6 +177,20 @@ unless they are marked to wait, and folds the ones that can wait into one line a
 "Can wait (3)", which opens with a tap. A task's menu sets or takes away either mark. The
 reminders below list the tasks to do first at the top and only count the ones that can wait.
 
+An event can name files to have at hand, each on a line of its own, as a path from the repo's top:
+
+```
+### 2026-12-09 17:00 · Book club meeting
+where: the corner café
+open: meetups/plans/2026-12-09-book-club-cheat-sheet.md
+```
+
+Today shows a button for each under the event, and in its sheet, named by the file's title: a
+Markdown file opens in the read view, and an HTML page in the guide viewer ([Phone
+guides](#phone-guides)). A file the phone's copy of the repo lacks shows "(not found)". To the
+list's rules an `open:` line is one more of the event's `key: value` lines, so the daily upkeep
+keeps it in place and moves it to `reminders/past.md` with its event (`ReminderPlanTest`).
+
 At 8:00 a notification lists what is due, and at 20:00 the evening before an event another lists
 what to prepare; tapping either opens Today. They come from exact alarms, set again after a restart
 or a change of the clock, and a reminder missed while the phone was off comes when it starts, until
@@ -184,6 +203,24 @@ to `reminders/inbox.md`.
 These rules are a port of a small Python tool that the same list was written for, kept in step with
 it: `ReminderPlanTest` holds its tests, and `ReminderParityTest` compares the two on a real list, day
 after day, when given that tool's output (`-Preminders.parity=<folder>`).
+
+## Phone guides
+
+A notebook can hold phone pages: self-contained HTML files in a folder named `guides`, such as
+`cooking/guides/bulgogi.html`, a cooking guide with an ingredient checklist, a picture for each step,
+and timer buttons. The list shows them beside the notes (📱, "Guide"), named by their first heading
+and found by search, and they open in the guide viewer, never in the editor. Other HTML files in the
+repo, which need pictures or styles beside them, stay out of the list.
+
+The viewer shows the page as it is, in a WebView that reaches nothing but the page: no network (any
+other address gets an empty "403"), no files, no links to follow, no camera, microphone, or
+location, and no storage. It follows the app's light or dark theme (the page's
+`prefers-color-scheme`). A WebView has no Screen Wake Lock, and its vibrations depend on its
+version, so a small script, added before the page's own (`ui/GuidePage.kt`), hands the page's
+`navigator.wakeLock` and `navigator.vibrate` to the app: while a timer runs the app keeps the screen
+on, and when one ends it vibrates as an alarm does; the page beeps by itself. Turning the phone, or a
+switch between light and dark, keeps the page, running timers and ticked boxes included, and leaving
+the guide while a timer runs asks first, since its timers stop with it.
 
 ## Tell me anything
 
@@ -336,5 +373,5 @@ with a signature mismatch.
 
 ## Status
 
-- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list, the "tell me anything" assistant, and People
+- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list with files at hand for events, phone guides with timers, the "tell me anything" assistant, and People
 - Backlog: tags, pinning, share/export

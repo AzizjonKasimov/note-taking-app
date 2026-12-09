@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -76,7 +79,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -125,7 +131,8 @@ fun MainTabs(selected: MainTab, onSelect: (MainTab) -> Unit) {
 /**
  * Today: what the morning reminder lists (today's events and tasks, late tasks, questions, and the
  * next 7 days' events), live from the life repo's `reminders/upcoming.md`. Ticking, skipping,
- * moving, and answering change that file, one commit each.
+ * moving, and answering change that file, one commit each. An event's `open:` lines become buttons
+ * that open those files ([onOpenFile]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,6 +142,7 @@ fun TodayScreen(
     onSync: () -> Unit,
     onOpenList: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFile: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -231,6 +239,7 @@ fun TodayScreen(
                     s,
                     actions,
                     onOpenEvent = { openEventLine = it.line },
+                    onOpenFile = onOpenFile,
                     onToggleLate = viewModel::toggleAllLate,
                     waitOpen = waitOpen,
                     onToggleWait = { waitOpen = !waitOpen },
@@ -239,11 +248,21 @@ fun TodayScreen(
         }
     }
 
-    // The sheet of one event, with every open item it still has.
+    // The sheet of one event, with its files and every open item it still has.
     val event = ready?.up?.events?.firstOrNull { it.line == openEventLine }
     if (ready != null && event != null) {
         ModalBottomSheet(onDismissRequest = { openEventLine = null }) {
-            EventSheet(ready.up, event, ready.day, actions)
+            EventSheet(
+                ready.up,
+                event,
+                ready.files[event.line].orEmpty(),
+                ready.day,
+                actions,
+                onOpenFile = { path ->
+                    openEventLine = null
+                    onOpenFile(path)
+                },
+            )
         }
     }
 
@@ -288,6 +307,7 @@ private fun LazyListScope.todayContent(
     s: TodayState.Ready,
     actions: ItemActions,
     onOpenEvent: (Event) -> Unit,
+    onOpenFile: (String) -> Unit,
     onToggleLate: () -> Unit,
     waitOpen: Boolean,
     onToggleWait: () -> Unit,
@@ -301,7 +321,9 @@ private fun LazyListScope.todayContent(
         if (d.eventsToday.isEmpty() && d.today.isEmpty()) {
             item { Hint("Nothing due today.") }
         }
-        items(d.eventsToday, key = { "event-${it.line}" }) { ev -> EventRow(ev, ReminderPlan.eventLine(ev), onClick = { onOpenEvent(ev) }) }
+        items(d.eventsToday, key = { "event-${it.line}" }) { ev ->
+            EventRow(ev, ReminderPlan.eventLine(ev), s.files[ev.line].orEmpty(), onOpenFile, onClick = { onOpenEvent(ev) })
+        }
         items(d.today, key = { "today-${it.line}" }) { item -> ItemRow(s.up, item, s.day, actions, due = false) }
     }
 
@@ -327,7 +349,7 @@ private fun LazyListScope.todayContent(
         section("Coming up")
         items(d.coming, key = { "coming-${it.line}" }) { ev ->
             val title = "${ReminderPlan.fmtDay(ev.date)}${ev.time?.let { " $it" } ?: ""} · ${ev.title}"
-            EventRow(ev, title, onClick = { onOpenEvent(ev) })
+            EventRow(ev, title, s.files[ev.line].orEmpty(), onOpenFile, onClick = { onOpenEvent(ev) })
         }
     }
 
@@ -410,7 +432,7 @@ private fun Hint(text: String) {
 }
 
 @Composable
-private fun EventRow(ev: Event, title: String, onClick: () -> Unit) {
+private fun EventRow(ev: Event, title: String, files: List<EventFile>, onOpenFile: (String) -> Unit, onClick: () -> Unit) {
     val open = ev.items.count { it.open }
     Column(
         Modifier
@@ -427,7 +449,34 @@ private fun EventRow(ev: Event, title: String, onClick: () -> Unit) {
         if (note.isNotEmpty()) {
             Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        EventFileButtons(files, onOpenFile)
     }
+}
+
+/** A button for each file the event names on an `open:` line: a note, or a page such as a guide. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EventFileButtons(files: List<EventFile>, onOpenFile: (String) -> Unit) {
+    if (files.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        files.forEach { file -> EventFileButton(file, onOpenFile) }
+    }
+}
+
+@Composable
+private fun EventFileButton(file: EventFile, onOpenFile: (String) -> Unit) {
+    AssistChip(
+        onClick = { onOpenFile(file.path) },
+        enabled = !file.missing,
+        label = {
+            Text(
+                (if (file.page) "📱 " else "📄 ") + file.title + if (file.missing) " (not found)" else "",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        modifier = Modifier.semantics { contentDescription = if (file.missing) "Not found: ${file.path}" else "Open ${file.title}" },
+    )
 }
 
 @Composable
@@ -532,7 +581,14 @@ private fun PriorityChoice(label: String, ticked: Boolean, note: String? = null,
 }
 
 @Composable
-private fun EventSheet(up: Upcoming, ev: Event, today: LocalDate, actions: ItemActions) {
+private fun EventSheet(
+    up: Upcoming,
+    ev: Event,
+    files: List<EventFile>,
+    today: LocalDate,
+    actions: ItemActions,
+    onOpenFile: (String) -> Unit,
+) {
     val open = ev.items.filter { it.open }.sortedBy { it.date }
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         item {
@@ -544,6 +600,7 @@ private fun EventSheet(up: Upcoming, ev: Event, today: LocalDate, actions: ItemA
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                EventFileButtons(files, onOpenFile)
             }
         }
         if (open.isEmpty()) item { Hint("Nothing left to do for it.") }

@@ -235,6 +235,26 @@ $questions
     }
 
     @Test
+    fun anOpenLineStaysWithItsEvent() {
+        // The Notes app shows a button on Today for each file an event names on an "open:" line. Both
+        // tools read it as one of the event's key: value lines: expand adds the steps after it, and
+        // prune moves it to past.md with the rest of the block.
+        val open = "open: meetups/plans/meetup-17-cheat-sheet.md"
+        val text = upcoming(events = "### 2026-11-28 14:00 · Meetup #17\nchecklist: meetup\nwhere: Hall A\n$open\n")
+        val (out, _) = ReminderPlan.expand(text, checklists(MEETUP), d("2026-11-23"))
+        val up = ReminderPlan.parseUpcoming(out)
+        val ev = up.events.single()
+        assertEquals("meetups/plans/meetup-17-cheat-sheet.md", ev.meta["open"])
+        assertEquals(
+            listOf("checklist: meetup", "where: Hall A", open, "steps: added 2026-11-23"),
+            up.lines.subList(ev.line + 1, ev.line + 5),
+        )
+        val pruned = ReminderPlan.prune(out, d("2026-12-20"))
+        assertFalse("open:" in pruned.text)
+        assertTrue(open in pruned.moved)
+    }
+
+    @Test
     fun morningMessage() {
         val text = upcoming(
             events = "### 2026-11-24 18:30 · Demo night\nwhere: Gangnam\n" +

@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.azizjon.notes.NotesApplication
+import com.azizjon.notes.life.Pages
 import com.azizjon.notes.life.TextMerge
 import com.azizjon.notes.reminders.ChangeResult
 import com.azizjon.notes.reminders.Digest
+import com.azizjon.notes.reminders.EventFiles
 import com.azizjon.notes.reminders.Item
 import com.azizjon.notes.reminders.ItemKind
 import com.azizjon.notes.reminders.ItemRef
@@ -39,14 +41,35 @@ sealed interface TodayState {
     data object Loading : TodayState
     data object NoList : TodayState
 
-    /** [allLate] holds every late task once he asked to see the older ones too. */
+    /**
+     * [allLate] holds every late task once he asked to see the older ones too; [files], the files
+     * each event names on its `open:` lines, by the event's line.
+     */
     class Ready(
         val up: Upcoming,
         val digest: Digest,
         val day: LocalDate,
         val clash: Boolean,
         val allLate: List<Item>?,
+        val files: Map<Int, List<EventFile>> = emptyMap(),
     ) : TodayState
+}
+
+/**
+ * A file an event names on an `open:` line ([EventFiles]), as Today shows it: [page] opens in the
+ * guide viewer, the rest in the read view; [missing] is a file the phone's copy of the repo lacks.
+ */
+class EventFile(val path: String, val title: String, val page: Boolean, val missing: Boolean) {
+    companion object {
+        /** [path] as Today shows it, named by its title in [titles] (the notes list's) when it has one. */
+        fun of(path: String, titles: Map<String, String>): EventFile {
+            val page = Pages.isPage(path)
+            val title = titles[path] ?: path.substringAfterLast('/').substringBeforeLast('.')
+            // Every Markdown file and listed page is in the notes list; another page may still be there.
+            val missing = path !in titles && (!page || Pages.isListed(path))
+            return EventFile(path, title, page, missing)
+        }
+    }
 }
 
 /** A line for the snackbar, with a way to undo the change when there is one. */
@@ -60,7 +83,7 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
     val messages: SharedFlow<TodayMessage> = _messages.asSharedFlow()
 
     val state: StateFlow<TodayState> =
-        combine(reminders.listText, reminders.indexRead, day, showAllLate) { text, read, today, allLate ->
+        combine(reminders.listText, reminders.indexRead, day, showAllLate, reminders.fileTitles) { text, read, today, allLate, titles ->
             when {
                 text == null && !read -> TodayState.Loading
                 text == null -> TodayState.NoList
@@ -73,6 +96,9 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
                         day = today,
                         clash = TextMerge.hasConflict(text),
                         allLate = if (allLate) lateTasks(up, digest) else null,
+                        files = up.events
+                            .associate { ev -> ev.line to EventFiles.of(up, ev).map { EventFile.of(it, titles) } }
+                            .filterValues { it.isNotEmpty() },
                     )
                 }
             }

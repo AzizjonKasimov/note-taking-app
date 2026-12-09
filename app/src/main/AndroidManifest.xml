@@ -22,6 +22,8 @@
     <!-- People's check-in asks about numbers the user saves. Requested only when the user turns that
          on, and only names are read. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- A cooking guide's timer vibrates the phone when it ends (the guide viewer). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
         <!-- People's check-in answers come from Network App once, after Notes checks its signature. -->
@@ -38,6 +40,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Notes">
+
+        <!-- The guide viewer's WebView shows pages from the phone's copy of the repo: it sends Google
+             no usage statistics. -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
 
         <!-- Single task, so a photo or text shared from another app, and People's evening check-in,
              land in the running app and its conversation rather than in a second copy of it. -->

@@ -99,7 +99,13 @@ class NoteFiles(val root: File) {
     }
 
     /** Every Markdown file, skipping `.git` and other hidden folders. */
-    fun listMarkdown(): List<String> {
+    fun listMarkdown(): List<String> = listFiles { it.endsWith(".md", ignoreCase = true) }
+
+    /** Every phone page the notes list shows ([Pages.isListed]), such as the cooking guides. */
+    fun listPages(): List<String> = listFiles { Pages.isListed(it) }
+
+    /** The paths of the files that [keep] takes, skipping `.git` and other hidden folders. */
+    private fun listFiles(keep: (String) -> Boolean): List<String> {
         val out = ArrayList<String>()
         fun walk(dir: File, prefix: String) {
             val children = dir.listFiles() ?: return
@@ -109,7 +115,7 @@ class NoteFiles(val root: File) {
                 if (child.isDirectory) {
                     if (name in SKIPPED_FOLDERS) continue
                     walk(child, "$prefix$name/")
-                } else if (name.endsWith(".md", ignoreCase = true)) {
+                } else if (keep("$prefix$name")) {
                     out += "$prefix$name"
                 }
             }
