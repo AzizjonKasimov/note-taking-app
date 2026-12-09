@@ -11,6 +11,8 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
   made on the phone or on your computer (see below)
 - A Markdown editor that keeps each file exactly as written, and WYSIWYG editing (bold, italic,
   links, nested lists, Markdown paste) for notes it can't change by accident
+- A read view made for the phone: a file's front matter is left out, and lines wrapped on a computer
+  are joined into their paragraph or list item, so long notes read cleanly on a small screen
 - Crash-safe local autosave with resumable editing after the app is closed or killed
 - Search across titles and text, newest notes first
 - Visual notebook markers: automatic initials, colored folders, emoji, preset covers, or cropped gallery photos

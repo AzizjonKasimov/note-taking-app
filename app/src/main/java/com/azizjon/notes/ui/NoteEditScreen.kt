@@ -61,6 +61,7 @@ import com.azizjon.notes.life.TextMerge
 import com.azizjon.notes.life.TitledText
 import com.azizjon.notes.life.joinTitle
 import com.azizjon.notes.life.noteTitle
+import com.azizjon.notes.life.readingMarkdown
 import com.azizjon.notes.life.splitTitle
 import com.azizjon.notes.voice.placeDictation
 import com.mohamedrejeb.richeditor.model.RichTextState
@@ -107,6 +108,8 @@ fun NoteEditScreen(
     var bodyTrailing by remember(path) { mutableStateOf("") }
     var richSafe by remember(path) { mutableStateOf(false) }
     var rich by remember(path) { mutableStateOf(false) }
+    // The read view's title for a note whose first heading comes after its front matter.
+    var readTitle by remember(path) { mutableStateOf("") }
     // Dictation goes where the writer tapped; until then it is added at the end as a new paragraph.
     var cursorPlaced by remember(path) { mutableStateOf(false) }
     val richState = rememberRichTextState()
@@ -126,6 +129,18 @@ fun NoteEditScreen(
     fun currentText(): String = if (titled) joinTitle(title, prefix, bodyText()) else bodyText()
     fun currentSnapshot() = EditorSnapshot(path, currentText())
 
+    /**
+     * What the read view shows of [body], the note's text after its title field if it has one: no
+     * front matter, each paragraph's lines joined (readingMarkdown), and a first "# " heading shown
+     * as the title, whose big text would overlap in the rich text view.
+     */
+    fun showReading(body: String, hasTitleField: Boolean) {
+        val reading = readingMarkdown(body)
+        val readSplit = if (hasTitleField) null else splitTitle(reading)
+        readTitle = readSplit?.title.orEmpty()
+        readState.setMarkdown(readSplit?.body ?: reading)
+    }
+
     /** Puts [text] into the fields, keeping the cursor about where it was. */
     fun show(text: String) {
         val split: TitledText? = splitTitle(text) ?: if (text.isEmpty()) TitledText("", NEW_NOTE_PREFIX, "") else null
@@ -139,7 +154,7 @@ fun NoteEditScreen(
         richSafe = isRichSafe(newBody)
         if (!richSafe) rich = false
         if (rich) richState.setMarkdown(newBody)
-        readState.setMarkdown(newBody)
+        showReading(newBody, hasTitleField = split != null)
     }
 
     fun setRich(on: Boolean) {
@@ -225,6 +240,8 @@ fun NoteEditScreen(
                 if (leaveScreen || isNew) {
                     onDone()
                 } else {
+                    // Back in the read view, which still held the text from before the edit.
+                    showReading(bodyText(), hasTitleField = titled)
                     finishing = false
                     editing = false
                 }
@@ -405,9 +422,10 @@ fun NoteEditScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                 )
-                if (titled && title.isNotBlank()) {
+                val shownTitle = if (titled) title else readTitle
+                if (shownTitle.isNotBlank()) {
                     Text(
-                        text = title,
+                        text = shownTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(bottom = 8.dp),
