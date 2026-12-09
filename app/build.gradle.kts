@@ -33,6 +33,8 @@ android {
         versionName = "2.12"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Empty: the assistant uses the real AI gateway (GatewayClient.BASE_URL).
+        buildConfigField("String", "GATEWAY_URL", "\"\"")
     }
 
     signingConfigs {
@@ -51,6 +53,9 @@ android {
             // Installs beside the released app, so a phone keeps its real notes while a build is tested.
             applicationIdSuffix = ".debug"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+            // For an emulator only: the assistant talks to the fake gateway on the PC
+            // (tools/fake-gateway): gradlew assembleDebug -Pgateway.url=http://10.0.2.2:8772
+            project.findProperty("gateway.url")?.let { buildConfigField("String", "GATEWAY_URL", "\"$it\"") }
         }
         release {
             // The speech engine's native code is about 30 MB per CPU type; phones are arm64.

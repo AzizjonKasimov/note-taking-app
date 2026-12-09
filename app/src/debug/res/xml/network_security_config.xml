@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: lets an emulator sync with the plain-HTTP test server on the PC
-     (tools/sync-test-server), which it reaches at 10.0.2.2. Release builds allow HTTPS only. -->
+<!-- Debug builds only: lets an emulator reach the plain-HTTP test servers on the PC, at 10.0.2.2:
+     the sync test server (tools/sync-test-server) and the fake AI gateway (tools/fake-gateway).
+     Release builds allow HTTPS only. -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">10.0.2.2</domain>

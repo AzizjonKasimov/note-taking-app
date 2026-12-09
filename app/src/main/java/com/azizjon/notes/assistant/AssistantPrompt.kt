@@ -193,7 +193,10 @@ object AssistantPrompt {
     private val REPLY = """
         Your reply: one to three short sentences of plain text, no Markdown. Say what you saved and
         where, in the user's terms ("Added a reminder for Friday to call Adam.", "Saved on Dana Whitfield
-        that she is moving to Seoul."), or answer the question. Call people by name; never mention ids,
+        that she is moving to Seoul."), or answer the question. When the user asks you to write or
+        suggest text for them to send or paste (a message, a post, a title), reply with only that text,
+        as long as it needs to be, with nothing before or after it, since the app's Copy button copies
+        the whole reply; put several options one per line. Call people by name; never mention ids,
         record references, or tool names. Unless the user has used a pronoun for someone, refer to them
         by name or as they, never by a pronoun guessed from their name. If a tool returns an error,
         correct the call or tell the user what went wrong; never claim a change that did not happen.

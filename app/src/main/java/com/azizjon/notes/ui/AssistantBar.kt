@@ -1,5 +1,6 @@
 package com.azizjon.notes.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -42,12 +44,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +83,8 @@ import com.azizjon.notes.people.ui.PcDraftCard
 import com.azizjon.notes.people.ui.PeopleChanges
 import com.azizjon.notes.people.ui.PhotoButton
 import com.azizjon.notes.people.ui.SentPhotosRow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The "tell me anything" box at the bottom of Today, above the tabs: what the user types, says, or
@@ -144,9 +151,13 @@ fun AssistantBar(
         }
         when (session.send(composer.text.value, composer.photos.value)) {
             SendResult.SENT -> {
-                composer.clearSent()
-                // The keyboard steps aside, so the reply and Today show.
+                // The keyboard steps aside first, so the reply and Today show. Losing focus hands
+                // the box's text back once more when a word is still being typed (Samsung's
+                // keyboard, Korean), which put the sent message back in the box and in its saved
+                // draft; so the box is emptied only after that.
                 focus.clearFocus()
+                composer.clearSent()
+                field = TextFieldValue()
             }
             SendResult.NEEDS_CONSENT -> askConsent = true
             SendResult.BUSY, SendResult.EMPTY -> Unit
@@ -366,7 +377,10 @@ private fun ExchangeCard(
                 )
             }
             Status.Done -> exchange.reply?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
+                // Held down, it picks a word, and the handles take in any part to copy.
+                SelectionContainer {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
+                }
             }
             Status.Stopped -> Text("Stopped.", style = MaterialTheme.typography.bodyMedium)
             is Status.Failed -> {
@@ -407,17 +421,46 @@ private fun ExchangeCard(
                 onOpenPerson = onOpenPerson,
             )
         }
-        when {
-            exchange.reported != null -> Text(
-                "Reported: " + AiFeedbackLabel.titleFor(exchange.reported),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            exchange.canReport -> TextButton(onClick = onReport, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text("Report a problem", style = MaterialTheme.typography.labelMedium)
+        val copyable = exchange.reply?.takeIf { status == Status.Done && it.isNotBlank() }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            copyable?.let { CopyButton(it) }
+            when {
+                exchange.reported != null -> Text(
+                    "Reported: " + AiFeedbackLabel.titleFor(exchange.reported),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                exchange.canReport -> TextButton(onClick = onReport, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text("Report a problem", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
+    }
+}
+
+/** Copies the whole reply, and says so on the button for a moment. */
+@Composable
+private fun CopyButton(text: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2_000)
+            copied = false
+        }
+    }
+    TextButton(
+        onClick = {
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Assistant's reply", text))) }
+            copied = true
+        },
+        contentPadding = PaddingValues(horizontal = 0.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (copied) "Copied" else "Copy")
     }
 }
 

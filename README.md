@@ -65,6 +65,7 @@ app/src/main/java/com/azizjon/notes/
 app/src/sharedTest/          # The clash harness, run on the PC and on a device
 tools/speech-bench/          # Scores speech models on your own recordings (PC)
 tools/sync-test-server/      # A local stand-in for GitHub, for trying sync on an emulator (PC)
+tools/fake-gateway/          # A local stand-in for the AI gateway, for trying the assistant box on an emulator (PC)
 scripts/                     # People on the PC: lookups, drafts for the phone, the live test
 ```
 
@@ -247,6 +248,8 @@ reminder list cannot read is turned down so it can try again. Seventeen work on 
 there is listed under it with one **Undo** for all of it, since a fact about a person often touches
 several records, and deleting or merging people waits on a card for your tap. Under each reply,
 **Report a problem** keeps a copy of the exchange with your people, for fixing the rules later.
+**Copy** puts the whole reply on the clipboard, and holding a word in a reply picks any part of it
+to copy. Ask for a message or a post to send, and the reply is that text alone, so Copy takes just it.
 
 Before the first message the box asks once to let the assistant read your notes and people (Settings
 → Assistant can take that back). Drafts that Claude sessions on your PC queue for it wait above the
@@ -266,6 +269,11 @@ app, since releases are public, and kept sealed with the Android Keystore like t
 `AssistantLiveTest` tries the assistant against a real gateway on a throwaway copy of a repo and
 made-up people in memory (`-Passistant.live=<repo>`, with `GATEWAY_TOKEN` in its environment),
 printing each reply, its time, its changes as diffs, and what it saved on people.
+
+To try the box on an emulator without the gateway, run `tools/fake-gateway/serve.py` on the PC: it
+answers every message with one fixed reply and no tool calls, behind a made-up key. Build the debug
+app with `-Pgateway.url=http://10.0.2.2:8772` and type that key in Settings → Assistant. A debug
+build made without the flag uses the real gateway, and release builds always do.
 
 ## People
 

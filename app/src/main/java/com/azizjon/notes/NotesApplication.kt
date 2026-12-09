@@ -75,7 +75,10 @@ class NotesApplication : Application() {
         }
         val store = people.assistantStore
         val runner = Assistant(
-            gateway = GatewayClient(token = { gatewayKey.read() }),
+            gateway = GatewayClient(
+                token = { gatewayKey.read() },
+                baseUrl = BuildConfig.GATEWAY_URL.ifEmpty { GatewayClient.BASE_URL },
+            ),
             tools = AssistantTools(repo),
             repo = repo,
             // Each write the tools make is in People's files in the notes repo when it returns (2.8).
