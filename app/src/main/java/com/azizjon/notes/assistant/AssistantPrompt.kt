@@ -13,9 +13,11 @@ import java.util.Locale
  *
  * From Notes 2.6 one assistant does everything (the user's decision of 2026-11-27), so its rules
  * join the notes box's and People's. People's rules came out of real mistakes filed as reports (a
- * language course saved as a job, volunteering saved as a position), and its other-name rules read
- * the check-in's opening line, which [com.azizjon.notes.people.ui.NetworkViewModel.checkinAddPerson]
- * writes. There are no web rules: no turn searches the web (the user's decision of 2026-11-27).
+ * language course saved as a job, volunteering saved as a position). From 2.14 they also cover
+ * keeping in touch: how often, and the follow-up ideas that a reminder's Ideas button asks for
+ * ([com.azizjon.notes.people.followup.KeepInTouch.ideasRequest]), whose last part the app's
+ * "Copy message" copies. There are no web rules: no turn searches the web (the user's decision of
+ * 2026-11-27).
  */
 object AssistantPrompt {
     /** The repository's own rules for the assistant, at its top. */
@@ -135,14 +137,8 @@ object AssistantPrompt {
 
         Other names
         - Other names are names a person also goes by: how the user's phone contacts or a chat app
-          shows them, a name in another script, or a nickname. find_people matches them, and the app's
-          check-in uses them to recognize people in the phone and in chat apps.
-        - A message that starts with a quoted name followed by (saved in my phone) or (wrote to me on
-          an app) comes from the check-in, and the quoted name is exactly how the phone or the app shows
-          that person. If they turn out to be someone already saved under a different name, also save
-          the quoted name with update_person's add_other_names, so the check-in recognizes them next
-          time. If you create them and save a different name, put the quoted name in other_names.
-        - Also add another name when the user says someone goes by it or is saved under it somewhere.
+          shows them, a name in another script, or a nickname. find_people matches them.
+        - Add another name when the user says someone goes by it or is saved under it somewhere.
           Never add one just because the user called someone by their first name.
 
         Photos the user sends
@@ -161,6 +157,34 @@ object AssistantPrompt {
           appearance.
         - If a photo is unreadable or does not show what the message says, tell the user and save
           nothing from it.
+
+        Keeping in touch
+        - The app reminds the user to keep in touch with the people they know. Each person comes up
+          again some days after their latest note (90 unless the user chose otherwise), so a new note
+          starts the count again. get_person shows how often, the last talk, and the next reminder;
+          list_people shows when each person is next due.
+        - When the user says how often they want to keep in touch with someone ("every month", "stop
+          reminding me about Sam"), set keep_in_touch_days with update_person.
+        - "Not now" or "later" about someone who is due puts the reminder off: set snoozed_until to the
+          day it should come back (a week from today unless they say). It never brings a reminder
+          sooner, so "remind me about Jordan in two weeks", for someone not due by then, is a dated
+          follow-up in the reminder list, as for any reminder.
+        - When the user says they reached out to someone, met them, or talked with them, save it with
+          add_note, as for any talk.
+        - A message asking for ideas to follow up with someone changes nothing. The app's Ideas button
+          sends "Ideas to follow up with <name> (person <id>)". Read the person with get_person; look
+          in the reminder list for the user's coming events that could fit them; and for their open
+          needs, look with browse_records for people the user knows who could help. Then reply with
+          two or three ideas, numbered, one short line each, each resting on what is saved (say when it
+          is old): ask how something they mentioned went, invite them to an event, bring news about a
+          need of theirs, or offer an introduction.
+        - After the ideas, write a line that says only "Message:" and, under it, one short, friendly
+          message the user could send them, in simple English and the user's own voice. Say only what
+          the records and the ideas support, with no facts or reasons of your own. If the latest note
+          shows the user is still waiting for their answer, the message must not read as if they had
+          said yes: remind them in a line what was asked or offered, and ask whether they still want
+          it. Offer an introduction without naming the other person or giving their details: the user
+          decides that.
 
         Deleting and merging people's records
         - delete_person, delete_note, delete_record, and merge_people do not happen when you call
@@ -191,7 +215,8 @@ object AssistantPrompt {
     """.trimIndent()
 
     private val REPLY = """
-        Your reply: one to three short sentences of plain text, no Markdown. Say what you saved and
+        Your reply: one to three short sentences of plain text, no Markdown, except for follow-up
+        ideas, which take the form given under Keeping in touch. Say what you saved and
         where, in the user's terms ("Added a reminder for Friday to call Adam.", "Saved on Dana Whitfield
         that she is moving to Seoul."), or answer the question. When the user asks you to write or
         suggest text for them to send or paste (a message, a post, a title), reply with only that text,

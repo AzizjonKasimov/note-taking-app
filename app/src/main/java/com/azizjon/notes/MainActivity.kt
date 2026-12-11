@@ -21,8 +21,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
-import com.azizjon.notes.people.checkin.EveningCheckin
-import com.azizjon.notes.people.ui.AppSection
 import com.azizjon.notes.people.ui.NetworkViewModel
 import com.azizjon.notes.reminders.ReminderNotifications
 import com.azizjon.notes.ui.NotesApp
@@ -47,8 +45,8 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         // A reminder tapped while the app was open: show Today. (Opened from scratch, the app starts there.)
         if (intent.action == ReminderNotifications.ACTION_OPEN_TODAY) (application as NotesApplication).reminders.requestOpenToday()
-        // The activity is single-task, so a share or People's notification arrives here once it runs.
-        handlePeopleIntent(intent)
+        // The activity is single-task, so a share arrives here once it runs.
+        handleShare(intent)
     }
 
     override fun onStop() {
@@ -61,7 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // A recreated activity already handled the intent that started it.
-        if (savedInstanceState == null) handlePeopleIntent(intent)
+        if (savedInstanceState == null) handleShare(intent)
         val settingsPrefs = getSharedPreferences(AppThemeMode.PREFS_NAME, Context.MODE_PRIVATE)
         setContent {
             var themeMode by remember {
@@ -98,11 +96,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Photos and text shared from other apps go into the assistant's box on Today, unsent; the
-     * evening check-in opens People's check-in or that box.
-     */
-    private fun handlePeopleIntent(intent: Intent?) {
+    /** Photos and text shared from other apps go into the assistant's box on Today, unsent. */
+    private fun handleShare(intent: Intent?) {
         intent ?: return
         val composer = (application as NotesApplication).composer
         when (intent.action) {
@@ -116,10 +111,6 @@ class MainActivity : ComponentActivity() {
                 text = intent.getStringExtra(Intent.EXTRA_TEXT),
                 photos = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty(),
             )
-        }
-        when (intent.getStringExtra(EveningCheckin.EXTRA_OPEN)) {
-            EveningCheckin.OPEN_CHECKIN -> people.openSection(AppSection.CHECKIN)
-            EveningCheckin.OPEN_ASSISTANT -> composer.openToType()
         }
     }
 }

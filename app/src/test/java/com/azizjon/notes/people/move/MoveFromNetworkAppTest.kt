@@ -1,6 +1,5 @@
 package com.azizjon.notes.people.move
 
-import com.azizjon.notes.people.checkin.CheckinEntity
 import com.azizjon.notes.people.data.InteractionEntity
 import com.azizjon.notes.people.data.PeopleDataException
 import com.azizjon.notes.people.data.PeopleJson
@@ -16,10 +15,6 @@ import org.junit.Test
 class MoveFromNetworkAppTest {
     private val ana = PersonEntity(id = 1, name = "Ana Lee", contact = "+82 10-0000-0000", createdAt = 1, updatedAt = 2)
     private val note = InteractionEntity(id = 2, personId = 1, note = "Met at the fair.", occurredAt = 3, createdAt = 3)
-    private val answers = listOf(
-        CheckinEntity("contact:3141r2-2A4E", "contacts", "Ana Lee", 1, 2, CheckinEntity.STATUS_NEVER, 3),
-        CheckinEntity("chat:kakaotalk:김민수", "kakaotalk", "김민수", 4, 5, CheckinEntity.STATUS_LATER, 6),
-    )
 
     /** The records the way Network App 0.21 writes them: its backup's content before encryption. */
     private fun networkAppPayload(schemaVersion: Int = PeopleJson.SCHEMA_VERSION) = JSONObject()
@@ -34,13 +29,15 @@ class MoveFromNetworkAppTest {
         .put("feedback", JSONArray())
 
     @Test
-    fun peopleWithTheirContactValuesAndEveryAnswerCome() {
-        val move = MoveFromNetworkApp.decode(MoveFromNetworkApp.encode(networkAppPayload(), answers))
+    fun peopleComeWithTheirContactValuesAndTheCheckinsRowsStayOut() {
+        // Network App 0.21 also sends the check-in's rows, which Notes leaves aside since 2.14.
+        val sent = JSONObject(MoveFromNetworkApp.encode(networkAppPayload()))
+            .put("checkins", JSONArray().put(JSONObject().put("ref", "contact:3141r2-2A4E").put("name", "Ana Lee").put("status", "never")))
+        val move = MoveFromNetworkApp.decode(sent.toString())
 
         assertEquals(listOf(ana), move.payload.snapshot.people)
         assertEquals("+82 10-0000-0000", move.payload.snapshot.people.single().contact)
         assertEquals(listOf(note), move.payload.snapshot.interactions)
-        assertEquals(answers, move.checkins)
     }
 
     @Test
@@ -56,11 +53,8 @@ class MoveFromNetworkAppTest {
             assertTrue("$text should be refused", error is IllegalArgumentException || error is PeopleDataException || error is org.json.JSONException)
         }
         assertThrows(PeopleDataException::class.java) {
-            MoveFromNetworkApp.decode(MoveFromNetworkApp.encode(networkAppPayload(schemaVersion = 9), answers))
+            MoveFromNetworkApp.decode(MoveFromNetworkApp.encode(networkAppPayload(schemaVersion = 9)))
         }
-        val badAnswer = MoveFromNetworkApp.encode(networkAppPayload(), emptyList())
-            .replace("\"checkins\":[]", "\"checkins\":[{\"ref\":\"contact:a\",\"status\":\"maybe\"}]")
-        assertThrows(IllegalArgumentException::class.java) { MoveFromNetworkApp.decode(badAnswer) }
     }
 
     @Test

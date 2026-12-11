@@ -88,6 +88,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azizjon.notes.R
 import com.azizjon.notes.life.SyncStatus
+import com.azizjon.notes.people.followup.KeepInTouch
 import com.azizjon.notes.reminders.Event
 import com.azizjon.notes.reminders.Item
 import com.azizjon.notes.reminders.ItemKind
@@ -101,7 +102,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The two tabs at the bottom of Today and the notes list. */
+/** The tabs at the bottom of Today, the notes list, and People. */
 enum class MainTab { TODAY, NOTES, PEOPLE }
 
 @Composable
@@ -132,7 +133,8 @@ fun MainTabs(selected: MainTab, onSelect: (MainTab) -> Unit) {
  * Today: what the morning reminder lists (today's events and tasks, late tasks, questions, and the
  * next 7 days' events), live from the life repo's `reminders/upcoming.md`. Ticking, skipping,
  * moving, and answering change that file, one commit each. An event's `open:` lines become buttons
- * that open those files ([onOpenFile]).
+ * that open those files ([onOpenFile]). From 2.14 it also shows who to keep in touch with
+ * ([keepInTouchSection]), from People's records.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,9 +145,19 @@ fun TodayScreen(
     onOpenList: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFile: (String) -> Unit,
+    onOpenPerson: (Long) -> Unit,
+    onOpenPeople: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val dueToKeepInTouch by viewModel.dueToKeepInTouch.collectAsStateWithLifecycle()
+    val keepInTouch = KeepInTouchCallbacks(
+        onOpen = onOpenPerson,
+        onIdeas = viewModel::ideas,
+        onDone = viewModel::reachedOut,
+        onLater = viewModel::later,
+        onSeeAll = onOpenPeople,
+    )
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var canPost by remember { mutableStateOf(ReminderNotifications.canPost(context)) }
@@ -243,6 +255,8 @@ fun TodayScreen(
                     onToggleLate = viewModel::toggleAllLate,
                     waitOpen = waitOpen,
                     onToggleWait = { waitOpen = !waitOpen },
+                    dueToKeepInTouch = dueToKeepInTouch,
+                    keepInTouch = keepInTouch,
                 )
             }
         }
@@ -311,6 +325,8 @@ private fun LazyListScope.todayContent(
     onToggleLate: () -> Unit,
     waitOpen: Boolean,
     onToggleWait: () -> Unit,
+    dueToKeepInTouch: List<KeepInTouch.Status>,
+    keepInTouch: KeepInTouchCallbacks,
 ) {
     val d = s.digest
     if (d.first.isNotEmpty()) {
@@ -344,6 +360,8 @@ private fun LazyListScope.todayContent(
         section("Questions")
         items(d.questions, key = { "ask-${it.line}" }) { item -> ItemRow(s.up, item, s.day, actions, due = false) }
     }
+
+    keepInTouchSection(dueToKeepInTouch, s.day, keepInTouch)
 
     if (d.coming.isNotEmpty()) {
         section("Coming up")

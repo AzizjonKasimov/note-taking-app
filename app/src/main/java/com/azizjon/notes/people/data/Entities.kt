@@ -16,6 +16,13 @@ data class PersonEntity(
     val aliases: String = "",
     /** The other names that used to be the main name, one per line: see [PersonNames.withNames]. */
     val formerAliases: String = "",
+    /**
+     * How often the user wants to be reminded to keep in touch, in days: null for everyone's
+     * default ([com.azizjon.notes.people.followup.KeepInTouch.DEFAULT_DAYS]), 0 for never.
+     */
+    val keepInTouchDays: Int? = null,
+    /** A day as YYYY-MM-DD before which no keep-in-touch reminder names them ("Later"), or empty. */
+    val snoozedUntil: String = "",
 ) {
     val otherNames: List<String> get() = PersonNames.split(aliases)
     val formerNames: List<String> get() = PersonNames.split(formerAliases)

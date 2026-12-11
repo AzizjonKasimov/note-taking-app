@@ -3,7 +3,6 @@ package com.azizjon.notes.people.life
 import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.life.NoteFiles
 import com.azizjon.notes.life.SyncWatcher
-import com.azizjon.notes.people.checkin.CheckinEntity
 import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.MemoryNetworkDao
 import com.azizjon.notes.people.data.NetworkSnapshot
@@ -122,8 +121,6 @@ class PeopleStore(
     private val background: CoroutineScope? = null,
     /** The database Notes kept People in until 2.7, read once and then removed; none in tests. */
     private val legacy: LegacyPeople? = null,
-    /** Where the check-in's answers from that database go. */
-    private val legacyCheckins: suspend (List<CheckinEntity>) -> Unit = {},
 ) : PeopleTransactions, SyncWatcher {
     val dao = MemoryNetworkDao()
 
@@ -536,9 +533,9 @@ class PeopleStore(
 
     /**
      * Once, at the first look of 2.8: whatever the phone's old database held that its files did not
-     * (a change 2.7 had not saved yet) goes into the files, and the check-in's answers to their own
-     * file; then the database goes. Where the files changed since 2.7 last wrote them too, both are
-     * merged, as a sync would.
+     * (a change 2.7 had not saved yet) goes into the files; then the database goes, with the
+     * check-in's answers it held (the check-in went in 2.14). Where the files changed since 2.7 last
+     * wrote them too, both are merged, as a sync would.
      */
     private suspend fun moveOffDatabase() {
         val source = legacy ?: return
@@ -581,7 +578,6 @@ class PeopleStore(
             _status.update { it.copy(error = "People could not move off the phone's old database (${failure.message}); it tries again at the next start.") }
             return
         }
-        runCatching { legacyCheckins(old.checkins) }
         source.delete()
         local.movedOffDatabase = true
     }
@@ -628,7 +624,6 @@ interface LegacyPeople {
     class Contents(
         val snapshot: NetworkSnapshot,
         val feedback: List<AiFeedbackEntity>,
-        val checkins: List<CheckinEntity>,
         /** The highest id each table gave out. */
         val idMarks: Map<String, Long>,
         /** Each person's file as 2.7 last wrote or read it, by id. */

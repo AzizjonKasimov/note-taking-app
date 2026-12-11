@@ -4,7 +4,6 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.azizjon.notes.people.PeopleStorage
-import com.azizjon.notes.people.checkin.CheckinEntity
 import com.azizjon.notes.people.data.AffiliationEntity
 import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.CapabilityEntity
@@ -77,19 +76,12 @@ class LegacyPeopleDatabase(private val context: Context) : LegacyPeople {
                     assistantDetail = c.text("assistantDetail"), appVersion = c.text("appVersion"), createdAt = c.long("createdAt"),
                 )
             }
-            val checkins = db.rows("SELECT * FROM checkins") { c ->
-                CheckinEntity(
-                    ref = c.text("ref"), source = c.text("source"), name = c.text("name"), firstSeenAt = c.long("firstSeenAt"),
-                    lastSeenAt = c.long("lastSeenAt"), status = c.text("status"), statusAt = c.long("statusAt"),
-                )
-            }
             // The highest id each table gave out, which a deleted row's id may be above.
             val marks = runCatching { db.rows("SELECT name, seq FROM sqlite_sequence") { c -> c.text("name") to c.long("seq") }.toMap() }
                 .getOrDefault(emptyMap())
             LegacyPeople.Contents(
                 snapshot = snapshot,
                 feedback = feedback,
-                checkins = checkins,
                 idMarks = marks,
                 base = { id -> File(baseDir, "$id.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) },
                 baseReports = File(baseDir, "reports.json").takeIf { it.isFile }?.readText(Charsets.UTF_8),

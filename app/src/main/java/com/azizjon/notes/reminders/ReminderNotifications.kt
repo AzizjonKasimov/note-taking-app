@@ -50,16 +50,41 @@ object ReminderNotifications {
     }
 
     /**
-     * What is due [today]; nothing when no event, task, late task, or question is. Tasks that can
-     * wait are only counted, and alone they post nothing.
+     * Who to keep in touch with today (2.14), from People: a line for each of the first few, and how
+     * many are due in all.
      */
-    fun morning(context: Context, up: Upcoming, today: LocalDate, warnings: List<String>, alert: Boolean): Boolean {
+    class KeepInTouchDue(val lines: List<String>, val count: Int)
+
+    /**
+     * What is due [today], and who to keep in touch with; nothing when no event, task, late task,
+     * question, or person is. Tasks that can wait are only counted, and alone they post nothing.
+     * The list's part is the bot's message ([ReminderPlan], which must stay in step with the bot);
+     * the people come after it.
+     */
+    fun morning(
+        context: Context,
+        up: Upcoming,
+        today: LocalDate,
+        warnings: List<String>,
+        alert: Boolean,
+        keepInTouch: KeepInTouchDue? = null,
+    ): Boolean {
         val d = ReminderPlan.digest(up, today)
-        if (d.eventsToday.isEmpty() && d.first.isEmpty() && d.today.isEmpty() && d.overdue.isEmpty() && d.questions.isEmpty()) {
+        val listDue = d.eventsToday.isNotEmpty() || d.first.isNotEmpty() || d.today.isNotEmpty() || d.overdue.isNotEmpty() || d.questions.isNotEmpty()
+        val people = keepInTouch?.takeIf { it.count > 0 }
+        if (!listDue && people == null) {
             cancel(context, MORNING_ID)
             return false
         }
-        val body = ReminderPlan.morningMessage(up, today, warnings, hint = null).lines().drop(1).dropWhile { it.isEmpty() }
+        val body = buildList {
+            if (listDue) addAll(ReminderPlan.morningMessage(up, today, warnings, hint = null).lines().drop(1).dropWhile { it.isEmpty() })
+            if (people != null) {
+                if (isNotEmpty()) add("")
+                add("Keep in touch")
+                people.lines.forEach { add("• $it") }
+                (people.count - people.lines.size).takeIf { it > 0 }?.let { add("+$it more on the People tab") }
+            }
+        }
         val late = d.overdue.size + d.hidden
         val summary = listOfNotNull(
             d.first.size.takeIf { it > 0 }?.let { "$it to do first" },
@@ -67,6 +92,7 @@ object ReminderNotifications {
             d.today.size.takeIf { it > 0 }?.let { if (d.first.isEmpty()) "$it to do" else "$it more to do" },
             late.takeIf { it > 0 }?.let { "$it still open" },
             d.questions.size.takeIf { it > 0 }?.let { if (it == 1) "1 question" else "$it questions" },
+            people?.count?.let { "$it to keep in touch with" },
         ).joinToString(" · ")
         return post(context, MORNING_ID, "Today, ${ReminderPlan.fmtDay(today)}", summary, bullets(body), alert)
     }

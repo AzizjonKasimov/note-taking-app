@@ -8,8 +8,8 @@
     repo (one per person, and the assistant's reports), then runs
     lib\NetworkLookup.ps1 on what lib\PeopleFiles.ps1 reads from them: name,
     other-name, and word-order matches, searches with and without archived people,
-    the owner's profile, the names-only list for a broad name, the notes limit, what
-    an agent adds before the phone's next sync, and that no contact value or
+    the owner's profile, the names-only list for a broad name, the notes limit, the
+    keep-in-touch line, what an agent adds before the phone's next sync, and that no contact value or
     assistant report is ever printed. Then it runs network-lookup.ps1 itself on that
     folder, on a missing folder, and on a folder without people, with gh replaced by
     a stand-in that fails, so a run that reached for GitHub would show.
@@ -44,7 +44,11 @@ $people = @(
     New-TestPerson 2 'Synthetic Sara' @{ aliases = "Sara S.`n합성 사라"; formerAliases = 'Sara S.'; location = 'Synthetic City'; contact = $phone; tags = 'design'; notes = "First synthetic profile line.`nSecond synthetic profile line." }
     New-TestPerson 3 'Synthetic Archived' @{ archived = $true }
 )
-$people += foreach ($letter in 'A', 'B', 'C', 'D', 'E', 'F') { New-TestPerson (10 + [int][char]$letter - 64) "Synthetic Kim $letter" }
+$people += foreach ($letter in 'A', 'B', 'C', 'D', 'E', 'F') {
+    # Keep in touch (Notes 2.14): B every month and put off, C never; the rest every 3 months, the default.
+    $more = switch ($letter) { 'B' { @{ keepInTouchDays = 30; snoozedUntil = '2027-01-05' } } 'C' { @{ keepInTouchDays = 0 } } default { @{} } }
+    New-TestPerson (10 + [int][char]$letter - 64) "Synthetic Kim $letter" $more
+}
 
 $interactions = foreach ($n in 1..12) {
     $text = if ($n -eq 12) { 'Synthetic Sara asked about robotics hiring in Synthetic City.' } else { "Synthetic note $n about Sara." }
@@ -153,6 +157,13 @@ try {
     Check 'lists only names when a name matches many people' ($kims.Contains('6 people match ''Synthetic Kim''') -and -not $kims.Contains('Contact saved'))
     Check 'says when nobody matches' ((Lookup @{ Name = @('Nobody Here') }).Contains('No one is saved under a name like ''Nobody Here''.'))
     Check 'marks an archived person' ((Lookup @{ Name = @('Synthetic Archived') }).Contains('== Synthetic Archived (archived)'))
+
+    Write-Host '==> Keep in touch' -ForegroundColor Cyan
+    Check 'shows the default rhythm, the last talk, and the next reminder' ($sara.Contains("Keep in touch: every 3 months (everyone's default); last talk 2026-09-13; next reminder 2026-12-12"))
+    Check 'shows a rhythm of their own and a put-off' ((Lookup @{ Name = @('Synthetic Kim B') }).Contains('Keep in touch: every month; last talk 2026-09-01; put off until 2027-01-05; next reminder 2027-01-05'))
+    Check 'shows never' ((Lookup @{ Name = @('Synthetic Kim C') }).Contains('Keep in touch: never; no talk saved, added 2026-09-01'))
+    Check 'says when someone is due' ((Format-KeepInTouch (New-NetworkIndex $fromFiles) ($fromFiles.people | Where-Object id -EQ 2) -Today ([DateTime]'2026-12-20')).EndsWith('next reminder 2026-12-12 (due now)'))
+    Check 'shows no reminder for the owner or an archived person' (-not (Lookup @{ Self = $true }).Contains('Keep in touch') -and -not (Lookup @{ Name = @('Synthetic Archived') }).Contains('Keep in touch'))
 
     Write-Host '==> Searches and the owner' -ForegroundColor Cyan
     $search = Lookup @{ Search = 'robotics' }

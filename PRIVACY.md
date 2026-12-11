@@ -1,7 +1,8 @@
 # Notes: People and privacy
 
-The People tab (Network App until Notes 2.5) keeps private information about people: who they are,
-dated notes of conversations, what they need, and what they can offer. This page says what it keeps,
+People (Network App until Notes 2.5) keeps private information about people: who they are, dated
+notes of conversations, what they need, and what they can offer. Since 2.14 its tab reminds you to
+keep in touch with them. This page says what it keeps,
 where, and what leaves the phone, including through the assistant, which reads your notes and your
 people alike. The rest of Notes, the notes repo, is described in the [README](README.md).
 
@@ -21,17 +22,18 @@ people alike. The rest of Notes, the notes repo, is described in the [README](RE
   writes nothing more once GitHub says it is public. A change made offline is still written to the
   phone's clone, and the next sync sends it.
 - Android's own cloud backup and device-to-device transfer leave out every People file on the
-  phone (its settings and the check-in's file). The notes repo's clone was never in that backup.
-  The rest of Notes uses that backup for its settings.
+  phone (its settings and the box's unsent message). The notes repo's clone was never in that
+  backup. The rest of Notes uses that backup for its settings.
 - There is no account, analytics, telemetry, advertising, contact scraping, or automatic import of
   your address book.
-- Manual editing, browsing, local search, and the check-in work without the AI gateway.
+- Browsing, search, and the keep-in-touch reminders (Done, Later, how often) work without the AI
+  gateway.
 
 ## Moving from Network App
 
 Once, when you move: Network App 0.21 hands everything to Notes on the phone, app to app: every
-person and record, the reports, and the check-in's answers. Nothing leaves the phone in that
-hand-over. Network App sends it only to Notes signed with Notes' own key, and Notes takes it only
+person and record, and the reports (it also sends the check-in's answers, which Notes leaves aside
+since 2.14). Nothing leaves the phone in that hand-over. Network App sends it only to Notes signed with Notes' own key, and Notes takes it only
 from Network App signed with Network App's key, and only while its People is empty. Notes then
 writes the `people/` folder.
 
@@ -76,21 +78,26 @@ the phone makes a new, smaller JPEG of it, which drops its metadata, such as loc
 memory only: never stored, saved to the repo, or sent again. The assistant's instructions forbid
 recognizing anyone by face.
 
-## Check-in
+## Keeping in touch
 
-The **Check-in** asks about people your phone or chat apps show but your list does not have, and
-about anyone you added lately without their work or study. Each source is off until you turn it on:
+Since 2.14 the app reminds you to contact each person again: on Today, on the People tab, and in the
+8:00 notification, which shows on the lock screen only as Android's settings for private
+notifications allow. It works out who is due on the phone, from the dates of the notes about each
+person, and keeps your choices (how often, and "Later") in that person's file in the notes repo.
+Done saves a short dated note there. None of this goes to the gateway.
 
-- **Phone contacts**, with Android's contacts permission: only each contact's name and Android's
-  lookup key are read.
-- **Chat apps**, with Android's notification access: from Telegram, WhatsApp, KakaoTalk, and
-  LinkedIn only, the sender's name, the app, and the time of one-to-one chats. Message text is never
-  stored.
-- **An evening reminder**, with Android's notification permission.
+**Ideas** sends one message to the assistant on Today, "Ideas to follow up with <name> (person
+<id>)", as if you had typed it. That turn reads what any question about the person reads (their
+records, your reminder list, and the records of people who might help them), within the limits
+above, and changes nothing. The message it suggests is yours to send or not, from your own app; the
+assistant never contacts anyone.
 
-What the check-in collects stays on the phone, in a file of its own in the app's private storage: it is not in the `people/` files,
-the assistant cannot read it, and nothing of it goes to the gateway. A name leaves the phone only in
-a message you send.
+Until 2.14 People had a **Check-in**, which read the names of your phone's contacts and the senders
+of one-to-one chats (with Android's contacts permission and notification access, each source off
+until you turned it on), kept them in a file on the phone, and could remind you in the evening. It is
+gone: 2.14 no longer asks for those permissions, and at start it deletes that file, the check-in's
+settings, and its evening reminder. Notes no longer has the part that read chat notifications, so
+notification access you gave it earlier reads nothing.
 
 ## Drafts from your PC
 

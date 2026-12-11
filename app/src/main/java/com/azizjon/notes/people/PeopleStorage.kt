@@ -1,5 +1,10 @@
 package com.azizjon.notes.people
 
+import android.app.NotificationManager
+import android.content.Context
+import androidx.work.WorkManager
+import java.io.File
+
 /**
  * Every file People keeps on the phone. Android's own backup must leave each one out, as Network App
  * did by turning that backup off (Notes keeps it on for its settings and folder markers), and
@@ -19,11 +24,7 @@ object PeopleStorage {
     const val DATABASE = "people.db"
     const val SAVE_PREFS = "people_save"
     const val CAPTURE_DRAFT_PREFS = "people_capture_draft"
-    const val CHECKIN_PREFS = "people_checkin_settings"
     const val ASSISTANT_PREFS = "people_assistant"
-
-    /** The check-in's bookkeeping from 2.8, in no-backup storage, which Android's backup never takes. */
-    const val CHECKINS_FILE = "people-checkins.json"
 
     /** The database's files: Room kept a write-ahead log beside it. */
     val databaseFiles = listOf(DATABASE, "$DATABASE-wal", "$DATABASE-shm", "$DATABASE-journal")
@@ -32,7 +33,24 @@ object PeopleStorage {
     val preferenceFiles = listOf(
         SAVE_PREFS,
         CAPTURE_DRAFT_PREFS,
-        CHECKIN_PREFS,
         ASSISTANT_PREFS,
     ).map { "$it.xml" }
+
+    /**
+     * Takes away what People's check-in kept until 2.14, when it went: which of its sources were on
+     * and when its evening reminder came (preferences), the names of contacts and chat senders it had
+     * seen with the user's answers (a file in no-backup storage), the evening reminder itself, and
+     * that reminder's notification channel. Safe to run at every start.
+     */
+    fun removeCheckin(context: Context) {
+        context.deleteSharedPreferences(OLD_CHECKIN_PREFS)
+        File(context.noBackupFilesDir, OLD_CHECKINS_FILE).delete()
+        WorkManager.getInstance(context).cancelUniqueWork(OLD_EVENING_WORK)
+        context.getSystemService(NotificationManager::class.java)?.deleteNotificationChannel(OLD_EVENING_CHANNEL)
+    }
+
+    private const val OLD_CHECKIN_PREFS = "people_checkin_settings"
+    private const val OLD_CHECKINS_FILE = "people-checkins.json"
+    private const val OLD_EVENING_WORK = "evening_checkin"
+    private const val OLD_EVENING_CHANNEL = "checkin"
 }

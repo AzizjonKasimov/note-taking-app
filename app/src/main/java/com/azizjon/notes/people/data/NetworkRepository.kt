@@ -1,5 +1,6 @@
 package com.azizjon.notes.people.data
 
+import com.azizjon.notes.people.followup.KeepInTouch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
@@ -32,14 +33,6 @@ data class NetworkSnapshot(
     fun affiliationsFor(personId: Long): List<AffiliationEntity> = affiliations.filter { it.personId == personId }
     fun factsFor(personId: Long): List<FactEntity> = facts.filter { it.personId == personId }
 
-    /** Positions the person still holds, current ones first for display. */
-    fun currentAffiliationsFor(personId: Long): List<AffiliationEntity> =
-        affiliationsFor(personId).filter { it.current }
-
-    /** A one-line summary of where someone works now, for cards and lists. */
-    fun affiliationSummary(personId: Long): String =
-        currentAffiliationsFor(personId).filterNot { it.isEducation }.joinToString(" · ") { it.label }
-
     /**
      * A few words on who each person is, for telling people apart in a long
      * list where a name alone is not enough: what they do now (their study
@@ -63,7 +56,7 @@ data class NetworkSnapshot(
 }
 
 /**
- * People's records for the People tab's screens and the check-in. Each change is one block of
+ * People's records for the People tab and Today's keep-in-touch reminders. Each change is one block of
  * [transactions], so in the app ([com.azizjon.notes.people.life.PeopleStore]) one tap is one commit
  * of the files it changed; tests may pass [PeopleTransactions.NONE].
  */
@@ -107,15 +100,12 @@ class NetworkRepository(
             archived = draft.archived,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
+            keepInTouchDays = existing?.keepInTouchDays,
+            snoozedUntil = existing?.snoozedUntil.orEmpty(),
         )
         val person = PersonNames.withNames(profile, existing, PersonNames.split(draft.aliases))
         require(person.name.isNotBlank()) { "Name is required" }
         dao.savePerson(person)
-    }
-
-    /** The check-in's "Already saved": [name] becomes one of the person's other names. */
-    suspend fun addOtherName(personId: Long, name: String): PersonEntity = change {
-        dao.addAlias(personId, name, System.currentTimeMillis())
     }
 
     suspend fun deletePerson(person: PersonEntity) = change { dao.deletePerson(person) }
@@ -143,91 +133,46 @@ class NetworkRepository(
         dao.touchPerson(personId, now)
     }
 
-    suspend fun deleteFact(item: FactEntity) = change {
-        dao.deleteFact(item.id)
-        dao.touchPerson(item.personId, System.currentTimeMillis())
-    }
+    // ---- Keeping in touch (2.14) ----
 
-    suspend fun addAffiliation(personId: Long, organization: String, role: String, education: Boolean = false) = change {
-        val cleanOrganization = organization.trim()
-        val cleanRole = role.trim()
-        require(cleanOrganization.isNotBlank() || cleanRole.isNotBlank()) {
-            "An organization or a role is required"
-        }
-        val now = System.currentTimeMillis()
-        dao.insertAffiliation(
-            AffiliationEntity(
-                personId = personId,
-                organization = cleanOrganization,
-                role = cleanRole,
-                lastConfirmedAt = now,
-                createdAt = now,
-                kind = if (education) AffiliationEntity.KIND_EDUCATION else AffiliationEntity.KIND_WORK,
-            ),
+    /** What Done saved, for its Undo: the note, and the "Later" it ended. */
+    class ReachedOut(val noteId: Long, val snoozedUntil: String)
+
+    /**
+     * Done on a keep-in-touch reminder: a note dated [now] that the user reached out, which starts
+     * the count again, and the end of any "Later".
+     */
+    suspend fun reachedOut(personId: Long, now: Long = System.currentTimeMillis()): ReachedOut = change {
+        val person = dao.person(personId) ?: throw IllegalArgumentException(PERSON_GONE)
+        val noteId = dao.insertInteraction(
+            InteractionEntity(personId = personId, note = KeepInTouch.reachedOutNote(person), occurredAt = now, createdAt = now),
         )
-        dao.touchPerson(personId, now)
+        dao.updatePerson(person.copy(snoozedUntil = "", updatedAt = now))
+        ReachedOut(noteId, person.snoozedUntil)
     }
 
-    suspend fun setAffiliationCurrent(item: AffiliationEntity, current: Boolean) = change {
+    /** Undo for [reachedOut]: the note goes, unless it changed since, and the "Later" comes back. */
+    suspend fun undoReachedOut(personId: Long, done: ReachedOut) = change {
         val now = System.currentTimeMillis()
-        dao.saveAffiliation(item.copy(current = current, lastConfirmedAt = now))
-        dao.touchPerson(item.personId, now)
+        val person = dao.person(personId) ?: throw IllegalArgumentException(PERSON_GONE)
+        val note = dao.interaction(done.noteId)
+        if (note != null && note.personId == personId && note.note == KeepInTouch.reachedOutNote(person)) dao.deleteInteraction(note.id)
+        dao.updatePerson(person.copy(snoozedUntil = done.snoozedUntil, updatedAt = now))
     }
 
-    suspend fun deleteAffiliation(item: AffiliationEntity) = change {
-        dao.deleteAffiliation(item.id)
-        dao.touchPerson(item.personId, System.currentTimeMillis())
+    /** How often to keep in touch with them, in days: null for everyone's default, 0 for never. */
+    suspend fun setKeepInTouch(personId: Long, days: Int?): PersonEntity = change {
+        require(days == null || days in 0..PeopleJson.MAX_KEEP_IN_TOUCH_DAYS) { "That is not a number of days" }
+        val person = dao.person(personId) ?: throw IllegalArgumentException(PERSON_GONE)
+        dao.updatePerson(person.copy(keepInTouchDays = days, updatedAt = System.currentTimeMillis()))
+        person
     }
 
-    suspend fun addCapability(personId: Long, text: String) = change {
-        val clean = text.trim()
-        require(clean.isNotBlank()) { "Capability or resource is required" }
-        val now = System.currentTimeMillis()
-        dao.insertCapability(CapabilityEntity(personId = personId, text = clean, lastConfirmedAt = now, createdAt = now))
-        dao.touchPerson(personId, now)
-    }
-
-    /**
-     * Sends a note filed against the wrong person, and everything it created,
-     * to the right one.
-     */
-    suspend fun moveInteraction(interactionId: Long, destination: MoveDestination): MoveResult = change {
-        dao.moveInteraction(interactionId, destination, System.currentTimeMillis())
-    }
-
-    suspend fun deleteInteraction(item: InteractionEntity) = change {
-        dao.deleteInteraction(item.id)
-        dao.touchPerson(item.personId, System.currentTimeMillis())
-    }
-
-    suspend fun deleteNeed(item: NeedEntity) = change {
-        dao.deleteNeed(item.id)
-        dao.touchPerson(item.personId, System.currentTimeMillis())
-    }
-
-    /** Marks that the user helped with a need, or takes that back. The need stays open either way. */
-    suspend fun setNeedHelped(item: NeedEntity, helped: Boolean) = change {
-        val now = System.currentTimeMillis()
-        if (dao.setNeedHelpedAt(item.id, if (helped) now else null) == 0) throw IllegalArgumentException(NEED_GONE)
-        dao.touchPerson(item.personId, now)
-    }
-
-    /**
-     * Closes a need that was solved or no longer applies, or reopens it.
-     *
-     * Dated today either way, the same as marking a position past: the user has
-     * just confirmed what state it is in.
-     */
-    suspend fun setNeedActive(item: NeedEntity, active: Boolean) = change {
-        val now = System.currentTimeMillis()
-        val status = if (active) NeedEntity.STATUS_ACTIVE else NeedEntity.STATUS_CLOSED
-        if (dao.setNeedStatus(item.id, status, now) == 0) throw IllegalArgumentException(NEED_GONE)
-        dao.touchPerson(item.personId, now)
-    }
-
-    suspend fun deleteCapability(item: CapabilityEntity) = change {
-        dao.deleteCapability(item.id)
-        dao.touchPerson(item.personId, System.currentTimeMillis())
+    /** "Later": no keep-in-touch reminder names them before [day] (YYYY-MM-DD, or empty to take it back). */
+    suspend fun putOff(personId: Long, day: String): PersonEntity = change {
+        val person = dao.person(personId) ?: throw IllegalArgumentException(PERSON_GONE)
+        dao.updatePerson(person.copy(snoozedUntil = day, updatedAt = System.currentTimeMillis()))
+        person
     }
 
     fun observeFeedback(): Flow<List<AiFeedbackEntity>> = dao.observeFeedback()
@@ -282,8 +227,7 @@ class NetworkRepository(
     }
 
     companion object {
-        private const val NEED_GONE = "That need no longer exists"
-        private const val POSITION_GONE = "That position no longer exists"
+        private const val PERSON_GONE = "That person is no longer saved"
 
         /** Caps so one enormous note cannot bloat the people's files or a report. */
         const val MAX_FEEDBACK_NOTE_CHARACTERS = 1_000

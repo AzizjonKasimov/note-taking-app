@@ -1,21 +1,24 @@
 package com.azizjon.notes.people.ai
 
 import com.azizjon.notes.assistant.ToolResult
-import com.azizjon.notes.people.checkin.NameKey
 import com.azizjon.notes.people.data.AffiliationEntity
 import com.azizjon.notes.people.data.AssistantStore
 import com.azizjon.notes.people.data.CapabilityEntity
 import com.azizjon.notes.people.data.ChangeRecorder
 import com.azizjon.notes.people.data.FactEntity
 import com.azizjon.notes.people.data.InteractionEntity
+import com.azizjon.notes.people.data.NameKey
 import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
+import com.azizjon.notes.people.data.PeopleJson
 import com.azizjon.notes.people.data.PersonEntity
 import com.azizjon.notes.people.data.PersonNames
 import com.azizjon.notes.people.data.RecordKind
 import com.azizjon.notes.people.data.RecordRef
+import com.azizjon.notes.people.followup.KeepInTouch
 import com.azizjon.notes.people.search.NetworkMatcher
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
@@ -100,7 +103,7 @@ class PeopleTools(
 
     private suspend fun listPeople(input: JSONObject): JSONObject {
         val includeArchived = input.optionalBoolean("include_archived") ?: false
-        val index = Index(store.snapshot())
+        val index = Index(store.snapshot(), zone())
         val people = index.snapshot.people
             .filter { includeArchived || !it.archived }
             .sortedWith(compareByDescending<PersonEntity> { it.isSelf }.thenBy { it.name.lowercase() })
@@ -111,7 +114,7 @@ class PeopleTools(
     private suspend fun findPeople(input: JSONObject): JSONObject {
         val query = input.requiredText("query", 200)
         val includeArchived = input.optionalBoolean("include_archived") ?: false
-        val index = Index(store.snapshot())
+        val index = Index(store.snapshot(), zone())
         val zone = zone()
         val matches = JSONArray()
         val seen = mutableSetOf<Long>()
@@ -140,7 +143,7 @@ class PeopleTools(
     private suspend fun getPerson(input: JSONObject, log: AgentTurnLog): JSONObject {
         val personId = input.requiredLong("person_id")
         val limit = (input.optionalLong("notes_limit") ?: DEFAULT_NOTES).coerceIn(1L, 100L).toInt()
-        val index = Index(store.snapshot())
+        val index = Index(store.snapshot(), zone())
         val person = index.person(personId)
         log.people += person.id
         val zone = zone()
@@ -187,6 +190,7 @@ class PeopleTools(
                         .putOpt("source_note_id", fact.sourceInteractionId)
                 }),
             )
+            .putOpt("keep_in_touch", keepInTouchJson(index, person))
             .put("notes_total", notes.size)
             .put(
                 "notes",
@@ -203,7 +207,7 @@ class PeopleTools(
             ?.takeIf { it.isNotEmpty() }
             ?: RecordKind.entries.toSet()
         val includeInactive = input.optionalBoolean("include_inactive") ?: false
-        val index = Index(store.snapshot())
+        val index = Index(store.snapshot(), zone())
         val zone = zone()
         val visible = index.snapshot.people.filter { includeInactive || !it.archived }.map { it.id }.toSet()
 
@@ -238,7 +242,7 @@ class PeopleTools(
         val from = parseRangeDate(input.optionalText("from", 40), zone, endOfDay = false)
         val to = parseRangeDate(input.optionalText("to", 40), zone, endOfDay = true)
         val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.distinct()
-        val index = Index(store.snapshot())
+        val index = Index(store.snapshot(), zone())
         if (personId != null) index.person(personId)
 
         val notes = index.snapshot.interactions.asSequence()
@@ -322,6 +326,18 @@ class PeopleTools(
         input.optionalText("profile_notes", 4_000)?.let { if (it != before.notes) { after = after.copy(notes = it); fields += "profile notes" } }
         input.optionalText("contact", 500)?.let { if (it != before.contact) { after = after.copy(contact = it); fields += "contact" } }
         input.optionalBoolean("archived")?.let { if (it != before.archived) after = after.copy(archived = it) }
+        input.optionalLong("keep_in_touch_days")?.let { days ->
+            if (days !in 0..PeopleJson.MAX_KEEP_IN_TOUCH_DAYS.toLong()) {
+                throw ToolFailure("keep_in_touch_days is a number of days from 0 (never) to ${PeopleJson.MAX_KEEP_IN_TOUCH_DAYS}.")
+            }
+            // Everyone's default is saved as no choice, so it follows the default as the People tab does.
+            after = after.copy(keepInTouchDays = days.toInt().takeUnless { it == KeepInTouch.DEFAULT_DAYS })
+        }
+        input.optionalText("snoozed_until", 20)?.let { day ->
+            val clean = if (day.isEmpty()) "" else runCatching { LocalDate.parse(day).toString() }
+                .getOrElse { throw ToolFailure("snoozed_until is a date like 2026-12-18, or an empty string to take it back.") }
+            after = after.copy(snoozedUntil = clean)
+        }
         val add = readOtherNames(input, "add_other_names")
         val remove = readOtherNames(input, "remove_other_names")
         remove.filter { name -> before.otherNames.none { it.sameNameAs(name) } }.takeIf { it.isNotEmpty() }?.let { unknown ->
@@ -356,11 +372,24 @@ class PeopleTools(
             log.saved += "Saved ${addedNames.quotedList()} as ${if (addedNames.size == 1) "another name" else "other names"} for ${after.name}"
         }
         if (removedNames.isNotEmpty()) log.saved += "Removed ${removedNames.quotedList()} from ${after.name}'s other names"
+        if (after.keepInTouchDays != before.keepInTouchDays) {
+            val days = KeepInTouch.everyDays(after)
+            log.saved += if (days == 0) "No more keep-in-touch reminders about ${after.name}" else "Keep in touch with ${after.name} ${KeepInTouch.rhythm(days)}"
+        }
+        if (after.snoozedUntil != before.snoozedUntil) {
+            log.saved += if (after.snoozedUntil.isEmpty()) {
+                "${after.name} is no longer put off"
+            } else {
+                "Put off keeping in touch with ${after.name} until ${after.snoozedUntil}"
+            }
+        }
         val changed = buildList {
             if (after.name != before.name) add("name")
             addAll(fields)
             if (after.archived != before.archived) add("archived")
             if (after.aliases != before.aliases) add("other names")
+            if (after.keepInTouchDays != before.keepInTouchDays) add("keep_in_touch_days")
+            if (after.snoozedUntil != before.snoozedUntil) add("snoozed_until")
         }
         log.memory += "updated person $personId (${after.name}): ${changed.joinToString()}"
         return JSONObject().put("person_id", personId).put("changed", JSONArray(changed))
@@ -879,13 +908,16 @@ class PeopleTools(
         )
     }
 
-    private class Index(val snapshot: NetworkSnapshot) {
+    private class Index(val snapshot: NetworkSnapshot, zone: ZoneId) {
         val people = snapshot.people.associateBy { it.id }
         val notes = snapshot.interactions.groupBy { it.personId }
         val needs = snapshot.needs.groupBy { it.personId }
         val capabilities = snapshot.capabilities.groupBy { it.personId }
         val affiliations = snapshot.affiliations.groupBy { it.personId }
         val facts = snapshot.facts.groupBy { it.personId }
+
+        /** Where each person stands with keeping in touch (2.14); nobody for the user or archived people. */
+        val keepInTouch: Map<Long, KeepInTouch.Status> by lazy { KeepInTouch.statuses(snapshot, zone).associateBy { it.person.id } }
 
         fun person(id: Long): PersonEntity = people[id] ?: throw noPerson(id)
     }
@@ -913,6 +945,27 @@ class PeopleTools(
                 put("active_capabilities", index.capabilities[person.id].orEmpty().count { it.active })
                 put("background_facts", index.facts[person.id].orEmpty().size)
                 notes.maxOfOrNull { it.occurredAt }?.let { put("latest_note", formatToolDate(it, zone)) }
+                index.keepInTouch[person.id]?.let { put("keep_in_touch_next", it.dueOn?.toString() ?: "never") }
+            }
+    }
+
+    /**
+     * Where [person] stands with keeping in touch (2.14), for get_person: how often, the last talk
+     * (their latest note), when the next reminder is, and any "Later". Null for the user and
+     * archived people, whom no reminder is about.
+     */
+    private fun keepInTouchJson(index: Index, person: PersonEntity): JSONObject? {
+        val status = index.keepInTouch[person.id] ?: return null
+        val today = LocalDate.now(zone())
+        return JSONObject()
+            .put("how_often", KeepInTouch.rhythm(status.everyDays) + if (person.keepInTouchDays == null) " (everyone's default)" else "")
+            .put("last_talk", if (status.lastNote == null) "none saved; added ${status.lastTalk}" else status.lastTalk.toString())
+            .apply {
+                status.dueOn?.let { due ->
+                    put("next_reminder", due.toString())
+                    put("due_now", status.isDue(today))
+                }
+                KeepInTouch.snoozedUntil(person)?.let { put("snoozed_until", it.toString()) }
             }
     }
 

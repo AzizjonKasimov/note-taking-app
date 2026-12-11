@@ -1,15 +1,14 @@
 package com.azizjon.notes.people.data
 
-import com.azizjon.notes.people.checkin.NameKey
 
 /**
  * A person's other names, stored one per line in [PersonEntity.aliases].
  *
  * They are the names the person turns up under elsewhere: how the phone's
  * contacts or a chat app shows them ("Minsu (Lumen CTO)"), their name in
- * another script, a nickname. The check-in and the assistant's lookups
- * recognize a person by any of them, so a contact saved differently from the
- * network is not taken for somebody new.
+ * another script, a nickname. The assistant's lookups recognize a person by
+ * any of them, so a contact saved differently from the network is not taken
+ * for somebody new.
  */
 object PersonNames {
     const val MAX_NAMES = 20
@@ -37,8 +36,8 @@ object PersonNames {
      * A main name that changes is kept, first among the other names, because
      * the phone's contacts and chat apps still show it. Former names are the
      * other names that used to be the main name: [before]'s, the name just
-     * replaced, and [alsoFormer]. The check-in matches them as it matches a
-     * main name, and one taken off the other names stops being a former name.
+     * replaced, and [alsoFormer]. One taken off the other names stops being a
+     * former name.
      */
     fun withNames(
         after: PersonEntity,

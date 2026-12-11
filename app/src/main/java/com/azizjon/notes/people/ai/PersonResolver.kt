@@ -1,6 +1,6 @@
 package com.azizjon.notes.people.ai
 
-import com.azizjon.notes.people.checkin.NameKey
+import com.azizjon.notes.people.data.NameKey
 import com.azizjon.notes.people.data.PersonEntity
 
 data class PersonResolutionCandidates(
@@ -41,8 +41,8 @@ object PersonResolver {
 
     /**
      * Compared as written and again without bracketed asides, taking the
-     * better: a check-in name such as "Jordan (Quanta)" is still close to
-     * Jordan Kim.
+     * better: a name as a phone contact shows it, such as "Jordan (Quanta)",
+     * is still close to Jordan Kim.
      */
     private fun score(name: String, targetName: String): Int = maxOf(
         similarity(normalize(name), normalize(targetName)),

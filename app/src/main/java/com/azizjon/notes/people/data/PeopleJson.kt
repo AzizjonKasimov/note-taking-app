@@ -1,5 +1,6 @@
 package com.azizjon.notes.people.data
 
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,6 +29,13 @@ object PeopleJson {
     /** A sane ceiling, so a damaged file cannot flood the reports table. */
     private const val MAX_FEEDBACK_ROWS = 5_000
 
+    /** The person's keep-in-touch fields in their file (Notes 2.14). */
+    const val KEEP_IN_TOUCH_DAYS = "keepInTouchDays"
+    const val SNOOZED_UNTIL = "snoozedUntil"
+
+    /** About ten years: more is a mistake, not a rhythm. */
+    const val MAX_KEEP_IN_TOUCH_DAYS = 3650
+
     fun person(p: PersonEntity, withContact: Boolean): JSONObject = JSONObject()
         .put("id", p.id).put("name", p.name)
         .put("location", p.location)
@@ -36,6 +44,11 @@ object PeopleJson {
         .put("tags", p.tags).put("notes", p.notes).put("isSelf", p.isSelf).put("archived", p.archived)
         .put("createdAt", p.createdAt).put("updatedAt", p.updatedAt)
         .put("aliases", p.aliases).put("formerAliases", p.formerAliases)
+        // Only when set, so a person who keeps the defaults keeps the file they had before 2.14.
+        .apply {
+            p.keepInTouchDays?.let { put(KEEP_IN_TOUCH_DAYS, it) }
+            if (p.snoozedUntil.isNotEmpty()) put(SNOOZED_UNTIL, p.snoozedUntil)
+        }
 
     fun interaction(i: InteractionEntity): JSONObject = JSONObject()
         .put("id", i.id).put("personId", i.personId).put("note", i.note)
@@ -86,7 +99,32 @@ object PeopleJson {
         updatedAt = item.getLong("updatedAt"),
         aliases = item.optString("aliases"),
         formerAliases = item.optString("formerAliases"),
+        keepInTouchDays = keepInTouchDays(item),
+        snoozedUntil = snoozedUntil(item),
     )
+
+    /**
+     * The person's keep-in-touch rhythm in days, null for the default. An agent may write it by
+     * hand, so anything but a whole number of days from 0 to [MAX_KEEP_IN_TOUCH_DAYS] is refused.
+     */
+    fun keepInTouchDays(person: JSONObject): Int? {
+        if (!person.has(KEEP_IN_TOUCH_DAYS) || person.isNull(KEEP_IN_TOUCH_DAYS)) return null
+        val value = person.opt(KEEP_IN_TOUCH_DAYS)
+        val days = (value as? Number)?.takeIf { it.toDouble() == it.toLong().toDouble() }?.toLong()
+            ?: (value as? String)?.trim()?.toLongOrNull()
+        if (days == null || days !in 0..MAX_KEEP_IN_TOUCH_DAYS.toLong()) {
+            throw PeopleDataException("$KEEP_IN_TOUCH_DAYS must be a number of days from 0 to $MAX_KEEP_IN_TOUCH_DAYS, not $value")
+        }
+        return days.toInt()
+    }
+
+    /** The day before which no keep-in-touch reminder names them, as YYYY-MM-DD, or empty; anything else is refused. */
+    fun snoozedUntil(person: JSONObject): String {
+        val text = if (person.isNull(SNOOZED_UNTIL)) "" else person.optString(SNOOZED_UNTIL).trim()
+        if (text.isEmpty()) return ""
+        return runCatching { LocalDate.parse(text).toString() }
+            .getOrElse { throw PeopleDataException("$SNOOZED_UNTIL \"$text\" is not a date like 2026-11-29") }
+    }
 
     fun readInteraction(item: JSONObject) = InteractionEntity(
         id = item.getLong("id"), personId = item.getLong("personId"),

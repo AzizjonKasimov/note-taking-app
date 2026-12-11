@@ -234,11 +234,6 @@ class MemoryNetworkDao : NetworkDao() {
         remove(needs, id, needOwner)
     }
 
-    override suspend fun setNeedHelpedAt(id: Long, helpedAt: Long?): Int =
-        updateWhere(needs, needOwner, { it.id == id }) { it.copy(helpedAt = helpedAt) }
-    override suspend fun setNeedStatus(id: Long, status: String, confirmedAt: Long): Int =
-        updateWhere(needs, needOwner, { it.id == id }) { it.copy(status = status, lastConfirmedAt = confirmedAt) }
-
     override suspend fun deleteCapability(id: Long) {
         remove(capabilities, id, capabilityOwner)
     }
@@ -260,10 +255,6 @@ class MemoryNetworkDao : NetworkDao() {
 
     override suspend fun touchPerson(personId: Long, updatedAt: Long) {
         updateWhere(people, personOwner, { it.id == personId }) { it.copy(updatedAt = updatedAt) }
-    }
-
-    override suspend fun setAliases(personId: Long, aliases: String, updatedAt: Long) {
-        updateWhere(people, personOwner, { it.id == personId }) { it.copy(aliases = aliases, updatedAt = updatedAt) }
     }
 
     override suspend fun allPeople(): List<PersonEntity> = people.values.toList()

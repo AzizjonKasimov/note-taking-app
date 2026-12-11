@@ -20,9 +20,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * What is being written in the Today box, held for the app rather than for the screen, since other
- * parts of the app fill it: a share from another app, the check-in's "Add" and "Add a note", a draft
- * from the PC. The text outlives a process death in People's encrypted draft store (it often names
- * people); photos stay in memory only, already shrunk and stripped of where they were taken.
+ * parts of the app fill it or send from it: a share from another app, a draft from the PC, a
+ * keep-in-touch reminder's Ideas. The text outlives a process death in People's encrypted draft
+ * store (it often names people); photos stay in memory only, already shrunk and stripped of where
+ * they were taken.
  */
 class AssistantComposer(
     private val scope: CoroutineScope,
@@ -51,6 +52,13 @@ class AssistantComposer(
     private val _openRequested = MutableStateFlow(false)
     val openRequested: StateFlow<Boolean> = _openRequested.asStateFlow()
 
+    /**
+     * A message for the box to send at once, as a keep-in-touch reminder's Ideas asks (2.14): sent
+     * as if typed, through the box's own checks, while what is typed in the box stays there.
+     */
+    private val _sendRequested = MutableStateFlow<String?>(null)
+    val sendRequested: StateFlow<String?> = _sendRequested.asStateFlow()
+
     private var nextPhotoId = 1L
     private var saveJob: Job? = null
 
@@ -69,13 +77,6 @@ class AssistantComposer(
         persist(text)
     }
 
-    /** Puts [value] on a line after what is already typed, and opens the box ready to type on. */
-    fun prefill(value: String) {
-        add(value)
-        _focusRequested.value = true
-        requestOpen()
-    }
-
     /** What another app shared: its text joins the box and its photos are attached. Nothing is sent until the user does. */
     fun receiveShare(text: String?, photos: List<Uri>) {
         text?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
@@ -87,14 +88,18 @@ class AssistantComposer(
         _openRequested.value = true
     }
 
-    /** Shows the box ready to type in, as for the evening check-in's "did you meet anyone today?". */
-    fun openToType() {
-        _focusRequested.value = true
+    fun openHandled() {
+        _openRequested.value = false
+    }
+
+    /** Sends [message] from the box on Today, which shows. */
+    fun requestSend(message: String) {
+        _sendRequested.value = message.take(MAX_CHARACTERS)
         requestOpen()
     }
 
-    fun openHandled() {
-        _openRequested.value = false
+    fun sendHandled() {
+        _sendRequested.value = null
     }
 
     fun focused() {

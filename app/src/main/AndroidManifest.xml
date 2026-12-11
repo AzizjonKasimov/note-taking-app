@@ -19,14 +19,11 @@
          without a foreground service the process is frozen the moment the user leaves the app, with
          the reply still in flight. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- People's check-in asks about numbers the user saves. Requested only when the user turns that
-         on, and only names are read. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- A cooking guide's timer vibrates the phone when it ends (the guide viewer). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
-        <!-- People's check-in answers come from Network App once, after Notes checks its signature. -->
+        <!-- People came from Network App once (2.5), after Notes checked its signature. -->
         <package android:name="com.azizjon.network" />
     </queries>
 
@@ -47,8 +44,8 @@
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />
 
-        <!-- Single task, so a photo or text shared from another app, and People's evening check-in,
-             land in the running app and its conversation rather than in a second copy of it. -->
+        <!-- Single task, so a photo or text shared from another app lands in the running app and its
+             conversation rather than in a second copy of it. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -72,7 +69,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Takes Network App's people and check-in answers once, app to app (MoveFromNetworkApp). It
+        <!-- Takes Network App's people once, app to app (MoveFromNetworkApp). It
              checks that the caller is Network App signed with its own key, so it is exported without a filter. -->
         <activity
             android:name=".people.move.MoveFromNetworkAppActivity"
@@ -85,18 +82,6 @@
             android:name=".people.ai.AiRequestService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-
-        <!-- People's check-in: sees who wrote in Telegram, WhatsApp, KakaoTalk and LinkedIn, once the
-             user grants notification access. Only the system can bind it. -->
-        <service
-            android:name=".people.checkin.ChatNotificationListener"
-            android:exported="true"
-            android:label="@string/chat_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
 
         <receiver
             android:name=".reminders.ReminderReceiver"

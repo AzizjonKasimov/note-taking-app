@@ -54,7 +54,7 @@ object Routes {
 
 /**
  * App entry composable: the connect screen until the repo is on the phone, then Today, the notes, and
- * People. [people] belongs to the activity, which also hands it shares and notification taps.
+ * People. [people] belongs to the activity, so the People tab keeps its place between tabs.
  */
 @Composable
 fun NotesApp(
@@ -120,22 +120,22 @@ private fun NotesNavGraph(
         MainTab.PEOPLE -> navController.navigate(Routes.PEOPLE) { launchSingleTop = true }
     }
 
-    // People's evening check-in asks for People's check-in.
-    val requestedPeopleSection by people.requestedSection.collectAsStateWithLifecycle()
-    LaunchedEffect(requestedPeopleSection) {
-        if (requestedPeopleSection == null) return@LaunchedEffect
-        val route = navController.currentDestination?.route
-        if (route != Routes.PEOPLE && route?.startsWith(Routes.EDIT) != true) selectTab(MainTab.PEOPLE)
+    fun openPerson(id: Long) {
+        people.openPerson(id)
+        selectTab(MainTab.PEOPLE)
     }
 
-    // A share from another app, the check-in's "Add", or the evening check-in's "Tell the
-    // assistant" fills the box on Today, so Today shows, unless a note is open in the editor.
+    // A share from another app fills the box on Today, and a keep-in-touch reminder's Ideas sends
+    // from it, so Today shows, unless a note is open in the editor.
     val app = LocalContext.current.applicationContext as NotesApplication
     val composer = app.composer
     val boxRequested by composer.openRequested.collectAsStateWithLifecycle()
     LaunchedEffect(boxRequested) {
         if (!boxRequested) return@LaunchedEffect
-        if (navController.currentDestination?.route?.startsWith(Routes.EDIT) != true) showToday()
+        val route = navController.currentDestination?.route
+        // Already on Today, going there again would rebuild the screen and lose what it holds open,
+        // such as the assistant's permission question for an Ideas message.
+        if (route != Routes.TODAY && route?.startsWith(Routes.EDIT) != true) showToday()
         composer.openHandled()
     }
 
@@ -158,16 +158,15 @@ private fun NotesNavGraph(
                 onOpenList = { navController.navigate(Routes.edit(Reminders.UPCOMING)) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenFile = { path -> navController.navigate(Routes.open(path)) },
+                onOpenPerson = ::openPerson,
+                onOpenPeople = { selectTab(MainTab.PEOPLE) },
                 bottomBar = {
                     AssistantBar(
                         session = app.assistant,
                         composer = composer,
                         drafts = app.people.drafts,
                         personName = { id -> network.person(id)?.name },
-                        onOpenPerson = { id ->
-                            people.openPerson(id)
-                            selectTab(MainTab.PEOPLE)
-                        },
+                        onOpenPerson = ::openPerson,
                         onOpenFile = { path -> navController.navigate(Routes.open(path)) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                         tabs = { MainTabs(MainTab.TODAY, ::selectTab) },

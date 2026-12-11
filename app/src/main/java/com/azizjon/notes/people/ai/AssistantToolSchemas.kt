@@ -31,7 +31,7 @@ object AssistantToolSchemas {
 [
   {
     "name": "list_people",
-    "description": "Lists saved people, one entry each: id, name, other names, current work and study, location, relationship, tags, how many notes and records they have, and the date of their latest note. Use it to see who is in the network or to answer questions about the network as a whole. Archived people are left out unless include_archived is true. Long lists come in pages; pass next_offset to continue.",
+    "description": "Lists saved people, one entry each: id, name, other names, current work and study, location, relationship, tags, how many notes and records they have, the date of their latest note, and when the app next reminds the user to keep in touch with them (keep_in_touch_next, or never). Use it to see who is in the network or to answer questions about the network as a whole. Archived people are left out unless include_archived is true. Long lists come in pages; pass next_offset to continue.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -54,7 +54,7 @@ object AssistantToolSchemas {
   },
   {
     "name": "get_person",
-    "description": "Reads everything saved about one person except their contact value: profile, positions, education, needs, capabilities, background facts, and their latest notes. Each record comes with a reference such as need:12 for the tools that update, convert, or delete records.",
+    "description": "Reads everything saved about one person except their contact value: profile, positions, education, needs, capabilities, background facts, their latest notes, and keep_in_touch: how often the app reminds the user to keep in touch with them, their last talk (the latest note), and the next reminder. Each record comes with a reference such as need:12 for the tools that update, convert, or delete records.",
     "input_schema": {
       "type": "object",
       "required": ["person_id"],
@@ -114,7 +114,7 @@ object AssistantToolSchemas {
   },
   {
     "name": "update_person",
-    "description": "Changes a person's profile. Only the fields you pass change; an empty string clears a field. archived true hides the person from lists and searches without deleting anything, and false brings them back. Work, study, needs, capabilities, and background are records, not profile fields: use add_record and update_record for those.",
+    "description": "Changes a person's profile. Only the fields you pass change; an empty string clears a field. archived true hides the person from lists and searches without deleting anything, and false brings them back. keep_in_touch_days and snoozed_until set the app's reminders to keep in touch with them. Work, study, needs, capabilities, and background are records, not profile fields: use add_record and update_record for those.",
     "input_schema": {
       "type": "object",
       "required": ["person_id"],
@@ -128,7 +128,9 @@ object AssistantToolSchemas {
         "tags": { "type": "string", "maxLength": 500, "description": "Comma-separated. Replaces the existing tags." },
         "profile_notes": { "type": "string", "maxLength": 4000, "description": "Replaces the existing profile notes." },
         "contact": { "type": "string", "maxLength": 500, "description": "Only a contact detail the user typed in this conversation, or one printed on a business card they sent a photo of. You cannot read the stored one." },
-        "archived": { "type": "boolean" }
+        "archived": { "type": "boolean" },
+        "keep_in_touch_days": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "How often the user wants to be reminded to keep in touch with them, in days: 30 for every month, 60, 90 for every 3 months (everyone's default), 180, 365 for every year, or 0 for never." },
+        "snoozed_until": { "type": "string", "maxLength": 20, "description": "A date like 2026-12-18: no keep-in-touch reminder about them before that day. It only puts a reminder off, never brings one sooner. An empty string takes it back." }
       }
     }
   },

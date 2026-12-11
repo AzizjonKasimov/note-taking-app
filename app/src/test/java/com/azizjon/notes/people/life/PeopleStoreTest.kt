@@ -3,7 +3,6 @@ package com.azizjon.notes.people.life
 import com.azizjon.notes.assistant.FolderRepo
 import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.life.NoteFiles
-import com.azizjon.notes.people.checkin.CheckinEntity
 import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.FactEntity
 import com.azizjon.notes.people.data.InteractionEntity
@@ -55,8 +54,8 @@ class PeopleStoreTest {
     private val local = Local()
     private var owns = true
 
-    private fun store(legacy: LegacyPeople? = null, checkins: MutableList<CheckinEntity> = mutableListOf()) =
-        PeopleStore(repo, local, ownsFolder = { owns }, zone = { ZoneId.of("UTC") }, legacy = legacy, legacyCheckins = { checkins += it })
+    private fun store(legacy: LegacyPeople? = null) =
+        PeopleStore(repo, local, ownsFolder = { owns }, zone = { ZoneId.of("UTC") }, legacy = legacy)
 
     private val people = store()
     private val repository = NetworkRepository(people.dao, people)
@@ -311,7 +310,7 @@ class PeopleStoreTest {
     }
 
     @Test
-    fun theOldDatabaseIsReadOnceItsUnsavedChangeWrittenAndItsCheckinsHandedOn() = runBlocking {
+    fun theOldDatabaseIsReadOnceAndItsUnsavedChangeWritten() = runBlocking {
         // Files as 2.7 left them: Dana, and Priya, whom 2.7 had deleted without saving that yet.
         val before = MemoryNetworkDao()
         val dana = before.insertPerson(PersonEntity(name = "Dana Whitfield", createdAt = 1, updatedAt = 1))
@@ -322,17 +321,15 @@ class PeopleStoreTest {
         )
         pc(path("dana-whitfield", dana), written.getValue(dana))
         pc(path("priya-raman", priya), written.getValue(priya))
-        // The database: a need on Dana not saved yet, Priya gone, a check-in answer.
+        // The database: a need on Dana not saved yet, and Priya gone.
         before.insertNeed(NeedEntity(personId = dana, text = "Dana Whitfield needs a bookkeeper.", lastConfirmedAt = 5, createdAt = 5))
         before.deletePersonById(priya)
-        val checkin = CheckinEntity("contact:abc", CheckinEntity.SOURCE_CONTACTS, "Dana W", 1, 1, CheckinEntity.STATUS_NEVER, 1)
         var deleted = false
         val legacy = object : LegacyPeople {
             override fun exists() = !deleted
             override fun read() = LegacyPeople.Contents(
                 snapshot = runBlocking { NetworkRepository(before).snapshot() },
                 feedback = emptyList(),
-                checkins = listOf(checkin),
                 idMarks = mapOf("people" to 40L),
                 base = { written[it] },
                 baseReports = null,
@@ -341,16 +338,13 @@ class PeopleStoreTest {
                 deleted = true
             }
         }
-        val handed = mutableListOf<CheckinEntity>()
-
-        val moved = store(legacy, handed)
+        val moved = store(legacy)
         val snapshot = NetworkRepository(moved.dao, moved).snapshot()
 
         assertEquals(listOf("Dana Whitfield"), snapshot.people.map { it.name })
         assertEquals("Dana Whitfield needs a bookkeeper.", snapshot.needs.single().text)
         assertEquals(1, JSONObject(folder.text(path("dana-whitfield", dana))!!).getJSONArray("needs").length())
         assertNull(folder.text(path("priya-raman", priya)))
-        assertEquals(listOf(checkin), handed)
         assertTrue(deleted && local.movedOffDatabase)
         // Ids carry on from the highest the database gave out.
         assertTrue(NetworkRepository(moved.dao, moved).savePerson(PersonDraft(name = "Jordan Kim")) > 40)

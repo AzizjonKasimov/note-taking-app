@@ -51,7 +51,6 @@ class MoveFromNetworkAppActivity : ComponentActivity() {
                 require(people.repository.snapshot().people.isEmpty()) { "Its People tab already has people, and a move only fills an empty one." }
                 // Written to the people folder in one commit (2.8: the files are where People keeps them).
                 people.repository.replaceAll(move.payload.snapshot, move.payload.feedback)
-                people.checkins.takeHandover(move.checkins)
                 people.saveState.markMovedFromNetworkApp(move.payload.snapshot.people.size)
                 move.payload.snapshot.people.size
             }

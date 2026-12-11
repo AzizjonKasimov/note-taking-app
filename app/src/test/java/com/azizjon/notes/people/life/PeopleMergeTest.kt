@@ -67,6 +67,38 @@ class PeopleMergeTest {
     }
 
     @Test
+    fun keepInTouchFieldsMergeOnTheirOwnAndComeBackToTheDefault() {
+        val base = file(person("keepInTouchDays" to 90))
+        // The phone puts them off; an agent on the PC sets every month.
+        val phone = file(person("keepInTouchDays" to 90, "snoozedUntil" to "2026-12-18"))
+        val pc = file(person("keepInTouchDays" to 30))
+        val merged = PeopleMerge.parse(PeopleMerge.merge(base, phone, pc)).person
+        assertEquals(30, merged.getInt("keepInTouchDays"))
+        assertEquals("2026-12-18", merged.getString("snoozedUntil"))
+
+        // Taken off on one side and left alone on the other: back to everyone's default.
+        val back = PeopleMerge.parse(PeopleMerge.merge(base, file(), base)).person
+        assertFalse(back.has("keepInTouchDays"))
+    }
+
+    @Test
+    fun keepInTouchFieldsAnAgentWritesAreReadOrRefused() {
+        val zone = ZoneId.of("Asia/Seoul")
+        fun read(vararg extra: Pair<String, Any>) = PeopleMerge.imported(PeopleMerge.parse(file(person(*extra))), 0L, zone).person
+
+        assertEquals(30, read("keepInTouchDays" to 30).keepInTouchDays)
+        assertEquals(30, read("keepInTouchDays" to "30").keepInTouchDays)
+        assertEquals(0, read("keepInTouchDays" to 0).keepInTouchDays)
+        assertNull(read().keepInTouchDays)
+        assertEquals("2027-01-05", read("snoozedUntil" to " 2027-01-05 ").snoozedUntil)
+        assertEquals("", read("snoozedUntil" to "").snoozedUntil)
+        listOf("keepInTouchDays" to -1, "keepInTouchDays" to 3651, "keepInTouchDays" to "monthly", "keepInTouchDays" to 1.5, "snoozedUntil" to "next week")
+            .forEach { bad ->
+                assertTrue("$bad must be refused", runCatching { read(bad) }.exceptionOrNull() is com.azizjon.notes.people.data.PeopleDataException)
+            }
+    }
+
+    @Test
     fun aFileWithoutTheContactValueKeepsThePhonesOne() {
         // Files written before 2.7 have no "contact": the phone's stays.
         val old = file(person().apply { remove("contact") })

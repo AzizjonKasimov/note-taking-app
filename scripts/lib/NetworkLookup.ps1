@@ -207,6 +207,8 @@ function Format-PersonProfile {
     $records = @(Get-PersonRecords $Index $Person)
     foreach ($field in $records | Where-Object Section -EQ 'Profile') { "   $($field.Kind): $(Format-Block $field.Text)" }
     "   Contact saved: $(if ("$($Person.contact)".Trim()) { 'yes' } else { 'no' })"
+    $keep = Format-KeepInTouch $Index $Person
+    if ($keep) { "   Keep in touch: $keep" }
     foreach ($section in 'Positions', 'Education', 'Needs and goals', 'Capabilities and resources', 'Background') {
         $rows = @($records | Where-Object Section -EQ $section)
         if (-not $rows) { continue }
@@ -221,6 +223,36 @@ function Format-PersonProfile {
         "${heading}:"
         foreach ($row in $shown) { "     - $($row.Prefix)$(Format-Block $row.Text)" }
     }
+}
+
+function Format-KeepInTouch($Index, $Person, [DateTime]$Today = [DateTime]::Today) {
+    <#
+    Where the person stands with Notes' keep-in-touch reminders (2.14, KeepInTouch.kt there): how
+    often, the last talk (their latest note, not counting one from a web lookup, or when they were
+    added), and the next reminder, later when they were put off ("snoozedUntil"). Nothing for the
+    owner's own profile or an archived person, whom no reminder is about.
+    #>
+    if ($Person.isSelf -or $Person.archived) { return $null }
+    $days = if ($null -eq $Person.keepInTouchDays) { 90 } else { [int]$Person.keepInTouchDays }
+    $talks = @(Get-PersonRows $Index.Notes $Person | Where-Object { $_.origin -ne 'web' -and $null -ne $_.occurredAt })
+    $last = if ($talks) { ($talks | Measure-Object -Property occurredAt -Maximum).Maximum } else { $Person.createdAt }
+    $lastDay = if ($null -ne $last) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$last).ToLocalTime().Date } else { $Today }
+    $rhythm = switch ($days) {
+        0 { 'never' }
+        30 { 'every month' }
+        365 { 'every year' }
+        default { if ($days % 30 -eq 0 -and $days -ge 60 -and $days -le 330) { "every $($days / 30) months" } else { "every $days days" } }
+    }
+    if ($null -eq $Person.keepInTouchDays) { $rhythm += " (everyone's default)" }
+    $line = "$rhythm; $(if ($talks) { 'last talk' } else { 'no talk saved, added' }) $($lastDay.ToString('yyyy-MM-dd'))"
+    if ($days -eq 0) { return $line }
+    $due = $lastDay.AddDays($days)
+    $later = [DateTime]::MinValue
+    if ([DateTime]::TryParseExact("$($Person.snoozedUntil)".Trim(), 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$later) -and $later -gt $due) {
+        $due = $later
+        $line += "; put off until $($later.ToString('yyyy-MM-dd'))"
+    }
+    $line + "; next reminder $($due.ToString('yyyy-MM-dd'))$(if ($due -le $Today) { ' (due now)' })"
 }
 
 function Format-PersonBrief($Index, $Person) {

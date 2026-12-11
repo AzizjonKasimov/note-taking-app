@@ -15,7 +15,6 @@
         <exclude domain="database" path="people.db-journal" />
         <exclude domain="sharedpref" path="people_save.xml" />
         <exclude domain="sharedpref" path="people_capture_draft.xml" />
-        <exclude domain="sharedpref" path="people_checkin_settings.xml" />
         <exclude domain="sharedpref" path="people_assistant.xml" />
     </cloud-backup>
     <device-transfer>
@@ -32,7 +31,6 @@
         <exclude domain="database" path="people.db-journal" />
         <exclude domain="sharedpref" path="people_save.xml" />
         <exclude domain="sharedpref" path="people_capture_draft.xml" />
-        <exclude domain="sharedpref" path="people_checkin_settings.xml" />
         <exclude domain="sharedpref" path="people_assistant.xml" />
     </device-transfer>
 </data-extraction-rules>

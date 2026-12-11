@@ -9,6 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.azizjon.notes.NotesApplication
 import com.azizjon.notes.life.Pages
 import com.azizjon.notes.life.TextMerge
+import com.azizjon.notes.people.data.NetworkRepository
+import com.azizjon.notes.people.data.PersonEntity
+import com.azizjon.notes.people.followup.KeepInTouch
+import com.azizjon.notes.people.followup.KeepInTouchActions
 import com.azizjon.notes.reminders.ChangeResult
 import com.azizjon.notes.reminders.Digest
 import com.azizjon.notes.reminders.EventFiles
@@ -36,6 +40,7 @@ import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 sealed interface TodayState {
     data object Loading : TodayState
@@ -75,8 +80,15 @@ class EventFile(val path: String, val title: String, val page: Boolean, val miss
 /** A line for the snackbar, with a way to undo the change when there is one. */
 class TodayMessage(val text: String, val undo: (() -> Unit)? = null)
 
-/** The Today screen: what the morning reminder lists, kept live, and the changes made there. */
-class TodayViewModel(private val reminders: Reminders) : ViewModel() {
+/**
+ * The Today screen: what the morning reminder lists, kept live, and the changes made there; and from
+ * 2.14 who to keep in touch with, from People's records.
+ */
+class TodayViewModel(
+    private val reminders: Reminders,
+    people: NetworkRepository,
+    private val keepInTouch: KeepInTouchActions,
+) : ViewModel() {
     private val day = MutableStateFlow(LocalDate.now())
     private val showAllLate = MutableStateFlow(false)
     private val _messages = MutableSharedFlow<TodayMessage>(extraBufferCapacity = 4)
@@ -103,6 +115,12 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
                 }
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayState.Loading)
+
+    /** Everyone due to be contacted again today, longest overdue first; Today shows the first few. */
+    val dueToKeepInTouch: StateFlow<List<KeepInTouch.Status>> =
+        combine(people.observeSnapshot(), day) { snapshot, today -> KeepInTouch.due(snapshot, today, ZoneId.systemDefault()) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         // Today moves on at midnight while the screen stays open.
@@ -163,6 +181,37 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
                 }
                 else -> _messages.emit(problem(result))
             }
+        }
+    }
+
+    // ---- Keeping in touch (2.14) ----
+
+    fun reachedOut(person: PersonEntity) = keepInTouchChange { keepInTouch.done(person) }
+
+    fun later(person: PersonEntity) = keepInTouchChange { keepInTouch.later(person) }
+
+    fun ideas(person: PersonEntity) = keepInTouch.ideas(person)
+
+    /** Each tap is a commit of that person's file; the snackbar says what changed, with Undo. */
+    private fun keepInTouchChange(change: suspend () -> KeepInTouchActions.Outcome) {
+        viewModelScope.launch {
+            val outcome = try {
+                change()
+            } catch (e: Exception) {
+                _messages.emit(TodayMessage(e.message ?: "Could not save that."))
+                return@launch
+            }
+            _messages.emit(
+                TodayMessage(outcome.text) {
+                    viewModelScope.launch {
+                        try {
+                            outcome.undo()
+                        } catch (e: Exception) {
+                            _messages.emit(TodayMessage(e.message ?: "Could not undo that."))
+                        }
+                    }
+                },
+            )
         }
     }
 
@@ -230,7 +279,10 @@ class TodayViewModel(private val reminders: Reminders) : ViewModel() {
         }
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { TodayViewModel((this[APPLICATION_KEY] as NotesApplication).reminders) }
+            initializer {
+                val app = this[APPLICATION_KEY] as NotesApplication
+                TodayViewModel(app.reminders, app.people.repository, app.keepInTouch)
+            }
         }
     }
 }

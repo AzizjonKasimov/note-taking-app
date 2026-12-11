@@ -49,7 +49,7 @@ class PersonResolverTest {
     }
 
     @Test
-    fun aCheckInNameWithABracketedNoteStillSuggestsTheSavedPerson() {
+    fun aContactNameWithABracketedNoteStillSuggestsTheSavedPerson() {
         val jordan = person(1, "Jordan Kim")
 
         val result = PersonResolver.resolve(listOf(jordan, person(2, "Ana Lee")), "Jordan (Quanta Health)")

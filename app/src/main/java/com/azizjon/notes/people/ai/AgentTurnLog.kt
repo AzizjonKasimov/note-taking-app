@@ -1,7 +1,7 @@
 package com.azizjon.notes.people.ai
 
-import com.azizjon.notes.people.checkin.NameKey
 import com.azizjon.notes.people.data.AssistantStore
+import com.azizjon.notes.people.data.NameKey
 import com.azizjon.notes.people.data.RecordRef
 import com.azizjon.notes.people.data.RowChange
 

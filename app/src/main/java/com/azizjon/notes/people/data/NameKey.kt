@@ -1,4 +1,4 @@
-package com.azizjon.notes.people.checkin
+package com.azizjon.notes.people.data
 
 import java.text.Normalizer
 import java.util.Locale

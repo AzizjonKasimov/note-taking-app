@@ -7,6 +7,7 @@ import com.azizjon.notes.people.data.FactEntity
 import com.azizjon.notes.people.data.InteractionEntity
 import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.PeopleDataException
+import com.azizjon.notes.people.data.PeopleJson
 import com.azizjon.notes.people.data.PersonEntity
 import java.time.LocalDate
 import java.time.ZoneId
@@ -156,6 +157,8 @@ object PeopleMerge {
             updatedAt = p.optLong("updatedAt", now),
             aliases = p.optString("aliases"),
             formerAliases = p.optString("formerAliases"),
+            keepInTouchDays = PeopleJson.keepInTouchDays(p),
+            snoozedUntil = PeopleJson.snoozedUntil(p),
         )
         val sections = doc.sections
         return Imported(

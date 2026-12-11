@@ -4,7 +4,9 @@ import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.people.ai.PeopleTools
 import com.azizjon.notes.people.data.AffiliationEntity
 import com.azizjon.notes.people.data.CapabilityEntity
+import com.azizjon.notes.people.data.InteractionEntity
 import com.azizjon.notes.people.data.MemoryNetworkDao
+import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.PersonEntity
 import com.azizjon.notes.people.data.memoryPeople
 import com.azizjon.notes.reminders.ReminderPlan
@@ -95,7 +97,11 @@ class AssistantLiveTest {
         println("\nPeople at the end:")
         val end = store.snapshot()
         end.people.forEach { person ->
-            println("- ${person.name}" + if (person.otherNames.isEmpty()) "" else " (also ${person.otherNames.joinToString()})")
+            val keep = listOfNotNull(
+                person.keepInTouchDays?.let { "keep in touch every $it days" },
+                person.snoozedUntil.takeIf { it.isNotEmpty() }?.let { "put off until $it" },
+            ).joinToString("; ").takeIf { it.isNotEmpty() }?.let { " [$it]" }.orEmpty()
+            println("- ${person.name} (person ${person.id})" + (if (person.otherNames.isEmpty()) "" else " (also ${person.otherNames.joinToString()})") + keep)
             end.affiliations.filter { it.personId == person.id }.forEach { println("    ${if (it.isEducation) "studied" else "works"}: ${it.label}") }
             end.needs.filter { it.personId == person.id }.forEach { println("    needs: ${it.text}") }
             end.capabilities.filter { it.personId == person.id }.forEach { println("    can: ${it.text}") }
@@ -104,16 +110,31 @@ class AssistantLiveTest {
         }
     }
 
-    /** Made-up people, with ordinary-looking names: placeholder-looking ones make the model hesitate. */
+    /**
+     * Made-up people, with ordinary-looking names: placeholder-looking ones make the model hesitate.
+     * Dana (person 1) last talked 100 days ago, so she is due to keep in touch with (2.14), with a
+     * need that Jordan's team could help with.
+     */
     private suspend fun seed(dao: MemoryNetworkDao) {
         val now = System.currentTimeMillis()
-        val dana = dao.insertPerson(PersonEntity(name = "Dana Whitfield", location = "Berlin", createdAt = now, updatedAt = now))
+        val talk = now - 100L * 24 * 60 * 60 * 1000
+        val dana = dao.insertPerson(PersonEntity(name = "Dana Whitfield", location = "Berlin", createdAt = talk, updatedAt = now))
         dao.insertCapability(CapabilityEntity(personId = dana, text = "Knows seed investors in Berlin.", lastConfirmedAt = now, createdAt = now))
+        val note = dao.insertInteraction(
+            InteractionEntity(
+                personId = dana, note = "Dana Whitfield is moving to Seoul in December and is looking for a frontend developer job there.",
+                occurredAt = talk, createdAt = talk, origin = InteractionEntity.ORIGIN_ASSISTANT,
+            ),
+        )
+        dao.insertNeed(
+            NeedEntity(personId = dana, text = "Dana Whitfield is looking for a frontend developer job in Seoul.", lastConfirmedAt = talk, createdAt = talk, sourceInteractionId = note),
+        )
         dao.insertPerson(PersonEntity(name = "Priya Raman", createdAt = now, updatedAt = now))
         val jordan = dao.insertPerson(PersonEntity(name = "Jordan Kim", createdAt = now, updatedAt = now))
         dao.insertAffiliation(
             AffiliationEntity(personId = jordan, organization = "Quanta Health", role = "Data scientist", lastConfirmedAt = now, createdAt = now),
         )
+        dao.insertCapability(CapabilityEntity(personId = jordan, text = "Jordan Kim's team at Quanta Health hires frontend developers.", lastConfirmedAt = now, createdAt = now))
     }
 
     private fun copyOf(source: File): FolderRepo {
@@ -164,8 +185,9 @@ class AssistantLiveTest {
     private companion object {
         /**
          * The notes box's messages, People's live checks (a capture of work, study, and neither; two
-         * people at once; a question that changes nothing; a check-in name; a delete that only
-         * waits), and messages that need both.
+         * people at once; a question that changes nothing; a delete that only waits), keeping in
+         * touch (2.14: follow-up ideas that change nothing, how often, putting someone off, a talk
+         * that starts the count again, who is due), and messages that need both.
          */
         val DEFAULT_MESSAGES = listOf(
             "Remind me to call the bank on Monday about my new card",
@@ -175,10 +197,14 @@ class AssistantLiveTest {
                 "Language Institute last year, and volunteers at Harbor Animal Shelter on weekends.",
             "Dana Whitfield and Priya Raman both joined Lumen Labs as advisors.",
             "Who could introduce me to seed investors?",
-            "\"Jordan (Quanta Health)\" (saved in my phone): we talked about climate-tech founders again.",
+            "Ideas to follow up with Dana Whitfield (person 1)",
+            "Keep in touch with Priya every month",
             "Priya needs a bookkeeper for her startup. Remind me on Friday to send her the name of mine.",
             "Please delete Priya Raman from my network.",
             "What do I have this Saturday?",
+            "Not now for Jordan, remind me about Jordan in two weeks",
+            "I had coffee with Dana today. She found a frontend job at Brightline in Seoul.",
+            "Who should I reach out to this week?",
         )
     }
 }

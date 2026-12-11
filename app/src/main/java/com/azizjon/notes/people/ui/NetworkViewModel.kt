@@ -4,47 +4,37 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.azizjon.notes.NotesApplication
-import com.azizjon.notes.assistant.AssistantComposer
-import com.azizjon.notes.people.checkin.ChatSources
-import com.azizjon.notes.people.checkin.CheckinEntity
-import com.azizjon.notes.people.checkin.CheckinList
-import com.azizjon.notes.people.checkin.CheckinRules
-import com.azizjon.notes.people.checkin.CheckinSettingsState
-import com.azizjon.notes.people.checkin.EveningCheckin
-import com.azizjon.notes.people.checkin.NewPersonItem
-import com.azizjon.notes.people.data.AffiliationEntity
-import com.azizjon.notes.people.data.CapabilityEntity
-import com.azizjon.notes.people.data.FactEntity
-import com.azizjon.notes.people.data.InteractionEntity
-import com.azizjon.notes.people.data.MoveDestination
-import com.azizjon.notes.people.data.NeedEntity
 import com.azizjon.notes.people.data.NetworkSnapshot
-import com.azizjon.notes.people.data.PersonDraft
 import com.azizjon.notes.people.data.PersonEntity
-import kotlinx.coroutines.CancellationException
+import com.azizjon.notes.people.followup.KeepInTouch
+import com.azizjon.notes.people.followup.KeepInTouchActions
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** A line for the People tab's snackbar, with a way to take the change back. */
+class PeopleMessage(val text: String, val undo: (() -> Unit)? = null)
+
 /**
- * The People tab's screens: the records, the check-in, and the needs. Since Notes 2.6 the assistant
- * is the one in the Today box, so what the check-in starts for it goes into that box
- * ([AssistantComposer]); since 2.9 People's settings are a card in the app's Settings
- * ([PeopleSettingsCard]).
+ * The People tab (from 2.14, keep-in-touch reminders): everyone in People by when they are due to be
+ * contacted again, and each person's page. Its changes are Done, Later, and how often
+ * ([KeepInTouchActions]); everything else about a person changes through the assistant on Today.
  */
 class NetworkViewModel(application: Application) : AndroidViewModel(application) {
     private val notes = application as NotesApplication
-    private val app = notes.people
-    private val context: Application = application
-    private val repository = app.repository
+    private val repository = notes.people.repository
+    private val actions: KeepInTouchActions = notes.keepInTouch
 
     val snapshot: StateFlow<NetworkSnapshot> = repository.observeSnapshot().stateIn(
         viewModelScope,
@@ -52,117 +42,24 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         NetworkSnapshot(),
     )
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    /** Today's date, moved on when the tab shows again. */
+    private val day = MutableStateFlow(LocalDate.now())
+    val today: StateFlow<LocalDate> = day.asStateFlow()
 
-    /** A section another part of the app asked to show, such as the evening check-in's notification. */
-    private val _requestedSection = MutableStateFlow<AppSection?>(null)
-    val requestedSection: StateFlow<AppSection?> = _requestedSection.asStateFlow()
+    val overview: StateFlow<KeepInTouch.Overview> =
+        combine(snapshot, day) { network, today -> KeepInTouch.overview(network, today, ZoneId.systemDefault()) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KeepInTouch.Overview(emptyList(), emptyList(), emptyList()))
 
-    /** A person another part of the app asked to open, such as a link under the assistant's reply on Today. */
+    private val _messages = MutableSharedFlow<PeopleMessage>(extraBufferCapacity = 4)
+    val messages: SharedFlow<PeopleMessage> = _messages.asSharedFlow()
+
+    /** A person another part of the app asked to open: a link under the assistant's reply, or a card on Today. */
     private val _requestedPerson = MutableStateFlow<Long?>(null)
     val requestedPerson: StateFlow<Long?> = _requestedPerson.asStateFlow()
 
-    private val checkins = app.checkins
-    private val checkinSettingsStore = app.checkinSettings
-
-    private val _checkinSettings = MutableStateFlow(checkinSettingsStore.state)
-    val checkinSettings: StateFlow<CheckinSettingsState> = _checkinSettings.asStateFlow()
-
-    /** Re-evaluated hourly as well, so a "later" comes back without waiting for a change. */
-    val checkinList: StateFlow<CheckinList> = combine(
-        checkins.observe(),
-        snapshot,
-        flow {
-            while (true) {
-                emit(Unit)
-                delay(CHECKIN_REFRESH_MS)
-            }
-        },
-    ) { rows, network, _ -> CheckinRules.build(rows, network, System.currentTimeMillis()) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckinList())
-
-    init {
-        refreshCheckinSources()
-    }
-
-    fun showMessage(value: String) {
-        _message.value = value
-    }
-
-    fun clearMessage() {
-        _message.value = null
-    }
-
-    fun savePerson(draft: PersonDraft, onSaved: (Long) -> Unit = {}) = mutate {
-        val id = repository.savePerson(draft)
-        onSaved(id)
-    }
-
-    fun deletePerson(person: PersonEntity, onDeleted: () -> Unit = {}) = mutate {
-        repository.deletePerson(person)
-        onDeleted()
-    }
-
-    fun addInteraction(personId: Long, note: String) = mutate {
-        repository.addInteraction(personId, note)
-    }
-
-    fun addNeed(personId: Long, text: String) = mutate {
-        repository.addNeed(personId, text)
-    }
-
-    fun addCapability(personId: Long, text: String) = mutate {
-        repository.addCapability(personId, text)
-    }
-
-    fun addAffiliation(personId: Long, organization: String, role: String, education: Boolean) = mutate {
-        repository.addAffiliation(personId, organization, role, education)
-    }
-
-    fun addFact(personId: Long, text: String) = mutate { repository.addFact(personId, text) }
-
-    /** Moves a note filed against the wrong person onto the right one, from the person screen. */
-    fun moveInteraction(
-        interactionId: Long,
-        destination: MoveDestination,
-        onMoved: (Long) -> Unit = {},
-    ) = mutate {
-        val result = repository.moveInteraction(interactionId, destination)
-        showMessage("Moved ${result.summary} to ${result.personName}")
-        onMoved(result.personId)
-    }
-
-    fun deleteFact(item: FactEntity) = mutate { repository.deleteFact(item) }
-
-    fun setAffiliationCurrent(item: AffiliationEntity, current: Boolean) = mutate {
-        repository.setAffiliationCurrent(item, current)
-    }
-
-    fun deleteAffiliation(item: AffiliationEntity) = mutate { repository.deleteAffiliation(item) }
-
-    fun deleteInteraction(item: InteractionEntity) = mutate { repository.deleteInteraction(item) }
-    fun deleteNeed(item: NeedEntity) = mutate { repository.deleteNeed(item) }
-    fun deleteCapability(item: CapabilityEntity) = mutate { repository.deleteCapability(item) }
-
-    // Each tap takes the card off the list being looked at, so say where it went.
-    fun setNeedHelped(item: NeedEntity, helped: Boolean) = mutate {
-        repository.setNeedHelped(item, helped)
-        showMessage(if (helped) "Moved to Helped" else "Moved back to To help")
-    }
-
-    fun setNeedActive(item: NeedEntity, active: Boolean) = mutate {
-        repository.setNeedActive(item, active)
-        showMessage(if (active) "Reopened" else "Moved to Closed")
-    }
-
-    fun openSection(section: AppSection) {
-        _requestedSection.value = section
-    }
-
-    fun clearRequestedSection() {
-        _requestedSection.value = null
+    fun onResume() {
+        day.value = LocalDate.now()
     }
 
     fun openPerson(personId: Long) {
@@ -173,115 +70,34 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
         _requestedPerson.value = null
     }
 
-    /**
-     * Starts a message about someone from the check-in, in the Today box. The user finishes and
-     * sends it; the assistant then files it like anything else they tell it.
-     */
-    private fun prefillAssistant(text: String) {
-        notes.composer.prefill(text.take(AssistantComposer.MAX_CHARACTERS))
-    }
+    fun reachedOut(person: PersonEntity) = change { actions.done(person) }
 
-    /**
-     * The name is quoted because it is exactly how the phone or the chat app
-     * shows the person, which the assistant keeps as another name when they
-     * turn out to be saved under a different one.
-     */
-    fun checkinAddPerson(item: NewPersonItem) {
-        val where = when (val source = item.sources.first()) {
-            CheckinEntity.SOURCE_CONTACTS -> "saved in my phone"
-            else -> "wrote to me on ${ChatSources.label(source)}"
-        }
-        prefillAssistant("\"${item.name}\" ($where): ")
-        setCheckinStatus(item.refs, CheckinEntity.STATUS_DONE)
-    }
+    fun later(person: PersonEntity) = change { actions.later(person) }
 
-    /**
-     * The check-in's "Already saved". Only the name is saved, as another name of
-     * the person, so the card goes and their chats are known from then on.
-     */
-    fun checkinLinkPerson(item: NewPersonItem, personId: Long) = mutate {
-        val person = repository.addOtherName(personId, item.name)
-        showMessage("Saved \"${item.name}\" as another name for ${if (person.isSelf) "you" else person.name}")
-    }
+    fun setEvery(person: PersonEntity, days: Int) = change { actions.setEvery(person, days) }
 
-    fun checkinAddNote(name: String, refs: List<String>) {
-        prefillAssistant("About $name: ")
-        if (refs.isNotEmpty()) setCheckinStatus(refs, CheckinEntity.STATUS_DONE)
-    }
+    fun ideas(person: PersonEntity) = actions.ideas(person)
 
-    fun setCheckinStatus(refs: List<String>, status: String) {
+    /** Each change is a commit of that person's file when it returns; one that cannot be written says why. */
+    private fun change(block: suspend () -> KeepInTouchActions.Outcome) {
         viewModelScope.launch {
-            try {
-                checkins.setStatus(refs, status)
-            } catch (error: Exception) {
-                showMessage(error.message ?: "Could not save that answer")
-            }
-        }
-    }
-
-    fun skipAllNewPeople() {
-        val people = checkinList.value.newPeople
-        setCheckinStatus(people.flatMap { it.refs }, CheckinEntity.STATUS_NEVER)
-        showMessage("Skipped ${people.size} people")
-    }
-
-    fun setRecordCheckinStatus(ref: String, status: String) {
-        viewModelScope.launch {
-            try {
-                checkins.setRecordStatus(ref, status)
-            } catch (error: Exception) {
-                showMessage(error.message ?: "Could not save that answer")
-            }
-        }
-    }
-
-    fun setEveningReminder(enabled: Boolean, minutes: Int) {
-        checkinSettingsStore.setEvening(enabled, minutes)
-        refreshCheckinSettings()
-        EveningCheckin.schedule(context, checkinSettingsStore.state, replace = true)
-    }
-
-    fun setContactsSource(enabled: Boolean) {
-        checkinSettingsStore.setContacts(enabled)
-        refreshCheckinSettings()
-        if (enabled) refreshCheckinSources()
-    }
-
-    fun setChatsSource(enabled: Boolean) {
-        checkinSettingsStore.setChats(enabled)
-        refreshCheckinSettings()
-    }
-
-    /** Picks up contacts saved since the last look. Cheap: names only. */
-    fun refreshCheckinSources() {
-        if (!checkinSettingsStore.state.contactsEnabled) return
-        viewModelScope.launch {
-            try {
-                checkins.refreshContacts()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // The address book was unreadable this time; the next look will try again.
-            }
-        }
-    }
-
-    private fun refreshCheckinSettings() {
-        _checkinSettings.value = checkinSettingsStore.state
-    }
-
-    /** Each change is in People's files in the notes repo when it returns; one that cannot be written fails and says why. */
-    private fun mutate(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
+            val outcome = try {
                 block()
             } catch (e: Exception) {
-                showMessage(e.message ?: "Could not save the change")
+                _messages.emit(PeopleMessage(e.message ?: "Could not save the change"))
+                return@launch
             }
+            _messages.emit(
+                PeopleMessage(outcome.text) {
+                    viewModelScope.launch {
+                        try {
+                            outcome.undo()
+                        } catch (e: Exception) {
+                            _messages.emit(PeopleMessage(e.message ?: "Could not undo that"))
+                        }
+                    }
+                },
+            )
         }
-    }
-
-    companion object {
-        private const val CHECKIN_REFRESH_MS = 60 * 60 * 1000L
     }
 }

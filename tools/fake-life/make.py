@@ -1,0 +1,116 @@
+"""Makes a made-up notes repo with made-up people, so People can be tried on an emulator.
+
+People keeps one JSON file per person in the repo's `people/` folder. Trying People on an emulator
+needs such a repo, and never a copy of a real one. This writes a small git repo with a reminder
+list, an inbox, the rule files you point it at (`ASSISTANT.md` and `reminders/README.md`, as the
+assistant reads them), and nine made-up people at different points of keeping in touch, counted from
+today: the user's own profile, an archived person, one never reminded about, one put off for five
+days, one every month and late, one with no talk saved, and old and recent talks. Serve it with the
+sync test server:
+
+    python -I tools/fake-life/make.py <new folder> --rules <a repo with ASSISTANT.md>
+    git clone --bare <new folder> <root>/life.git
+    python -I tools/sync-test-server/serve.py --root <root> --token <made-up token>
+
+Then connect a debug build to http://10.0.2.2:8765/life.git with that token, and turn on "This test
+build writes the people folder" in Settings, under People, for its changes to reach the files.
+Nothing here is real: every name and note is made up.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+PEOPLE = [
+    # id, name, days since added, notes (text, days ago), needs (text, days ago), work (role, organization), extra person fields
+    (1, "Me Myself", 300, [], [], None, {"isSelf": True}),
+    (2, "Tomas Reyes", 260, [("Tomas Reyes is building a robot arm for small farms.", 200)], [], ("Founder", "Axle Robotics"), {}),
+    (3, "Ana Lee", 120, [], [], None, {"location": "Busan", "relationship": "Met at the book club"}),
+    (4, "Dana Whitfield", 150,
+     [("Dana Whitfield is moving to Seoul in December and is looking for a frontend developer job there.", 100)],
+     [("Dana Whitfield is looking for a frontend developer job in Seoul.", 100)], ("Product designer", "Brightline"), {"location": "Berlin"}),
+    (5, "Priya Raman", 90, [("Priya Raman wants to find a bookkeeper for her startup.", 40)], [], None, {"keepInTouchDays": 30}),
+    (6, "Jordan Kim", 60, [("Jordan Kim's team at Quanta Health is hiring frontend developers.", 20)], [], ("Data scientist", "Quanta Health"), {}),
+    (7, "Marta Okafor", 120, [("Marta Okafor volunteers at an animal shelter on weekends.", 95)], [], None, {"snoozedUntil": 5}),
+    (8, "Sam Lee", 200, [("Sam Lee moved to Canada.", 150)], [], None, {"keepInTouchDays": 0}),
+    (9, "Old Friend", 400, [("Old Friend left the city.", 380)], [], None, {"archived": True}),
+]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("folder", help="a new folder for the made-up repo")
+    parser.add_argument("--rules", help="a repo whose ASSISTANT.md and reminders/README.md to copy in")
+    args = parser.parse_args()
+    if os.path.exists(args.folder):
+        sys.exit(f"{args.folder} is already there; give a new folder.")
+    today = datetime.date.today()
+    zone = datetime.datetime.now().astimezone().tzinfo
+
+    def at(days_ago: int) -> int:
+        day = today - datetime.timedelta(days=days_ago)
+        return int(datetime.datetime(day.year, day.month, day.day, 12, 0, tzinfo=zone).timestamp() * 1000)
+
+    for sub in ("people", "reminders/checklists", "inbox"):
+        os.makedirs(os.path.join(args.folder, sub))
+    if args.rules:
+        for rel in ("ASSISTANT.md", "reminders/README.md"):
+            if os.path.isfile(os.path.join(args.rules, rel)):
+                shutil.copy(os.path.join(args.rules, rel), os.path.join(args.folder, rel))
+    event = today + datetime.timedelta(days=8)
+    write(args.folder, "reminders/upcoming.md",
+          f"# Upcoming\n\n## Events\n\n### {event} 14:00 · Book club meetup\nwhere: Central Library, room 2\n\n"
+          f"## Follow-ups\n\n- [ ] {today} Send the book list to the club\n\n## Questions\n")
+    write(args.folder, "inbox/README.md", "# Inbox\n")
+    write(args.folder, "people/README.md", "# Made-up people for trying People on an emulator\n")
+
+    ids = {"note": 100, "need": 200, "work": 300}
+    for pid, name, added, notes, needs, work, extra in PEOPLE:
+        person = {"id": pid, "name": name, "location": "", "contact": "", "relationship": "", "tags": "", "notes": "",
+                  "isSelf": False, "archived": False, "createdAt": at(added), "updatedAt": at(added), "aliases": "", "formerAliases": ""}
+        for key, value in extra.items():
+            person[key] = str(today + datetime.timedelta(days=value)) if key == "snoozedUntil" else value
+        records = {"affiliations": [], "interactions": [], "needs": [], "capabilities": [], "facts": []}
+        for text, ago in notes:
+            ids["note"] += 1
+            records["interactions"].append({"id": ids["note"], "personId": pid, "note": text, "occurredAt": at(ago), "createdAt": at(ago), "origin": "assistant"})
+        for text, ago in needs:
+            ids["need"] += 1
+            records["needs"].append({"id": ids["need"], "personId": pid, "text": text, "status": "active", "lastConfirmedAt": at(ago),
+                                     "createdAt": at(ago), "sourceInteractionId": None, "helpedAt": None})
+        if work:
+            ids["work"] += 1
+            records["affiliations"].append({"id": ids["work"], "personId": pid, "organization": work[1], "role": work[0], "current": True,
+                                            "kind": "work", "lastConfirmedAt": at(added), "createdAt": at(added), "sourceInteractionId": None})
+        records["interactions"].sort(key=lambda r: -r["occurredAt"])
+        slug = "-".join("".join(c if c.isalnum() else " " for c in name.lower()).split())
+        write(args.folder, f"people/{slug}-{pid}.json", person_file(person, records))
+
+    git = ["git", "-C", args.folder, "-c", "user.name=PC", "-c", "user.email=pc@example.com", "-c", "core.autocrlf=false"]
+    subprocess.run(["git", "init", "-q", "-b", "main", args.folder], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "Made-up life for trying People"], check=True)
+    print(f"Made {args.folder} with {len(PEOPLE)} made-up people.")
+
+
+def person_file(person: dict, records: dict) -> str:
+    """A person's file as the phone writes it: the person on one line, then one record a line."""
+    def lines(items: list) -> str:
+        return "[]" if not items else "[\n" + ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in items) + "\n]"
+    out = '{"format":"notes-people-person","version":1,"schemaVersion":10,\n"person":' + json.dumps(person, ensure_ascii=False, separators=(",", ":"))
+    for name in ("affiliations", "interactions", "needs", "capabilities", "facts"):
+        out += f',\n"{name}":' + lines(records[name])
+    return out + "\n}\n"
+
+
+def write(root: str, rel: str, text: str) -> None:
+    with open(os.path.join(root, rel), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+if __name__ == "__main__":
+    main()

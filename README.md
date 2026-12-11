@@ -30,8 +30,9 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
   while a timer runs and vibrates when one ends (see below)
 - Tell me anything: a box on Today where you type, say, or photograph anything, and one AI assistant
   files it in your repo or on the people it is about, each change with Undo (see below)
-- People (Network App until 2.5): a memory of the people you know, with a check-in, kept in your
-  notes repo as one file per person, which agents on your PC may edit too (see below and
+- Keep in touch: a memory of the people you know, kept in your notes repo as one file per person,
+  and reminders to contact each one again (every 3 months unless you choose otherwise), on Today and
+  at 8:00, with ideas from the assistant on what to follow up about (see below and
   [PRIVACY.md](PRIVACY.md))
 
 ## Tech stack
@@ -59,13 +60,14 @@ app/src/main/java/com/azizjon/notes/
   life/                      # The notes repo: clone, files, sync, three-way merge, token store
   reminders/                 # The reminder list: its rules, changes from Today, alarms, notifications
   data/                      # The old Room list (read once), editor session, private marker images
-  people/                    # People (Network App until 2.5): records, the assistant's people tools, check-in, files in the repo, the move
+  people/                    # People (Network App until 2.5): records, the assistant's people tools, keep in touch, files in the repo, the move
   ui/                        # Screens, marker picker/cropper, navigation, and theme
   voice/                     # Voice notes: recording, the speech model, speech to text
 app/src/sharedTest/          # The clash harness, run on the PC and on a device
 tools/speech-bench/          # Scores speech models on your own recordings (PC)
 tools/sync-test-server/      # A local stand-in for GitHub, for trying sync on an emulator (PC)
 tools/fake-gateway/          # A local stand-in for the AI gateway, for trying the assistant box on an emulator (PC)
+tools/fake-life/             # A made-up notes repo with made-up people, for trying People and keep in touch on an emulator (PC)
 scripts/                     # People on the PC: lookups, drafts for the phone, the live test
 ```
 
@@ -194,8 +196,8 @@ guides](#phone-guides)). A file the phone's copy of the repo lacks shows "(not f
 list's rules an `open:` line is one more of the event's `key: value` lines, so the daily upkeep
 keeps it in place and moves it to `reminders/past.md` with its event (`ReminderPlanTest`).
 
-At 8:00 a notification lists what is due, and at 20:00 the evening before an event another lists
-what to prepare; tapping either opens Today. They come from exact alarms, set again after a restart
+At 8:00 a notification lists what is due, with the people to [keep in touch](#keep-in-touch) with
+after it, and at 20:00 the evening before an event another lists what to prepare; tapping either opens Today. They come from exact alarms, set again after a restart
 or a change of the clock, and a reminder missed while the phone was off comes when it starts, until
 noon (morning) or 23:00 (evening). Once a day, after taking in GitHub's changes, the app also keeps
 the list up: it adds the steps of an event's checklist (`reminders/checklists/<name>.md`), adds the
@@ -250,6 +252,8 @@ several records, and deleting or merging people waits on a card for your tap. Un
 **Report a problem** keeps a copy of the exchange with your people, for fixing the rules later.
 **Copy** puts the whole reply on the clipboard, and holding a word in a reply picks any part of it
 to copy. Ask for a message or a post to send, and the reply is that text alone, so Copy takes just it.
+Follow-up ideas for a person ([Keep in touch](#keep-in-touch)) end with a message to send, and their
+button, **Copy message**, takes just that message.
 
 Before the first message the box asks once to let the assistant read your notes and people (Settings
 → Assistant can take that back). Drafts that Claude sessions on your PC queue for it wait above the
@@ -277,12 +281,37 @@ build made without the flag uses the real gateway, and release builds always do.
 
 ## People
 
-The People tab is what Network App was until 2.5: a private memory of the people you know. For each
-person it keeps their names, work and study, dated notes of what you talked about, what they need,
-and what they can offer. It has a check-in and a board of open needs; its settings are a card in
-the app's Settings (since 2.9). You tell the assistant on Today about people, and its replies link
-to the people they changed. What People keeps and what leaves the phone is in
-[PRIVACY.md](PRIVACY.md).
+People is a private memory of the people you know (Network App until 2.5). For each person it keeps
+their names, work and study, dated notes of what you talked about, what they need, and what they can
+offer. You tell the assistant on Today about people, and its replies link to the people they
+changed. Since 2.14 the People tab keeps you in touch with them (below), in place of Network App's
+check-in, needs board, and edit screens; its settings are a card in the app's Settings. What People
+keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
+
+### Keep in touch
+
+- **Everyone, every 3 months.** Each person comes up again 90 days after the latest note about them
+  (their last talk), unless you chose another rhythm for them (1, 2, 3, or 6 months, a year, or
+  never). Telling the assistant about a talk saves a note, so the count starts again on its own.
+  Your own profile and archived people never come up. A note from an old web lookup is not a talk.
+- **On Today.** A "Keep in touch" section shows the three people who are longest overdue, each with
+  what you last talked about. **Ideas** asks the assistant (below), **Done** saves a note that you
+  reached out today, and **Later** puts them off for a week; each with Undo. Tapping a card opens the
+  person. The 8:00 reminder names them too, after the reminder list's part.
+- **The People tab.** Everyone by when they are due: due now (longest overdue first), coming up,
+  and, folded at the bottom, the people you are never reminded about; a search finds anyone by name,
+  other name, work, place, or how you know them. A person's page shows your last talk, the next
+  reminder, the rhythm to pick, Ideas, Done, and Later, then their needs, what they can help with,
+  their work and study, background, and every note. Anything else changes through the assistant.
+- **Ideas.** The button sends "Ideas to follow up with <name> (person <id>)" from the box on Today.
+  The assistant reads that person's records, your coming events in the reminder list, and who you
+  know who could help with their needs, changes nothing, and answers with two or three ideas and a
+  short message to send. **Copy message** under the reply copies just that message. You send it
+  yourself; the assistant never contacts anyone.
+- **In the files.** A person's file holds `"keepInTouchDays"` (a number of days, `0` for never) only
+  when you chose a rhythm other than every 3 months, and `"snoozedUntil": "YYYY-MM-DD"` while they
+  are put off; agents on your PC may set both, as the folder's README says. You can also tell the
+  assistant ("keep in touch with Dana every month", "stop reminding me about Sam", "not now").
 
 - **Kept in your notes repo, and nowhere else.** Since 2.8 the repo's `people/` folder is the only
   place People keeps its records, with no database: one JSON file per person
@@ -303,15 +332,12 @@ to the people they changed. What People keeps and what leaves the phone is in
   read is named under People in Settings, and the phone's version goes back. A debug build writes
   the folder only when you switch that on under People in its Settings; while off, it reads the
   files and keeps its own changes in memory, so a test build never replaces your people's files.
-- **What stays on the phone.** The check-in's answers (below) have a small file of their own in
-  the app's private storage, never in the notes repo. Android's own backup leaves all of People out.
+- **What stays on the phone.** Android's own backup leaves all of People out. Until 2.14 the
+  check-in kept the names of contacts and chat senders it had seen in a file of its own on the
+  phone; 2.14 deletes that file, the check-in's settings, and its evening reminder at start.
 - **The assistant.** People's own assistant became the one on Today in 2.6 ([Tell me
-  anything](#tell-me-anything)): tell it about someone, or ask who could help with something. It
-  reads only the records a request needs and never searches the web.
-- **Check-in.** It asks about people your phone or chat apps show but your list does not have, and
-  about anyone added lately without their work or study. (2.9 dropped its "Talked to recently" and
-  "Still true?" questions.) Each source is off until you turn it on. **Add** and **Add a note**
-  start a message in the box on Today.
+  anything](#tell-me-anything)): tell it about someone, ask who could help with something, or ask
+  for follow-up ideas. It reads only the records a request needs and never searches the web.
 - **On your PC.** `scripts/network-lookup.ps1` prints one person, or the people whose records hold
   some words, from the `people/` folder of your repo's clone on the PC, so a session never needs to
   read the whole folder. A session that changes someone edits their file and pushes it, as the
@@ -327,10 +353,9 @@ Once, in this order:
 1. Update Notes to 2.5 and Network App to 0.21 or later.
 2. In Network App, send or discard any drafts from your PC still waiting on its Assistant tab, then
    tap **Move to Notes**. It gives everything to Notes on the phone, app to app: every person and
-   record, the reports, and the check-in's answers (each app first checks the other's signing key).
-   Notes takes them only while its People is empty, and saves the `people/` folder at once. Network
-   App then saves nothing more.
-3. In Notes, turn on the check-in's sources again.
+   record, and the reports (each app first checks the other's signing key; Notes leaves aside the
+   check-in's answers it also sends, since 2.14 has no check-in). Notes takes them only while its
+   People is empty, and saves the `people/` folder at once. Network App then saves nothing more.
 
 ## Deletion and recovery
 
@@ -383,5 +408,5 @@ with a signature mismatch.
 
 ## Status
 
-- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list with files at hand for events, phone guides with timers, the "tell me anything" assistant, and People
+- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list with files at hand for events, phone guides with timers, the "tell me anything" assistant, and People with keep-in-touch reminders
 - Backlog: tags, pinning, share/export

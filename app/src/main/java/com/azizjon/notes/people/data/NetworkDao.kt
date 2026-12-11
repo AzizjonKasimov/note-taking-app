@@ -3,7 +3,7 @@ package com.azizjon.notes.people.data
 import kotlinx.coroutines.flow.Flow
 
 /**
- * People's records as the screens, the assistant's tools, and the check-in read and change them.
+ * People's records as the screens and the assistant's tools read and change them.
  * Until Notes 2.8 this was a Room database on the phone; since then there is none: the records live
  * in their files in the notes repo, [MemoryNetworkDao] holds them in memory while the app runs, and
  * [com.azizjon.notes.people.life.PeopleStore] writes each change to the files. The methods keep the
@@ -71,12 +71,6 @@ abstract class NetworkDao {
 
     abstract suspend fun deleteNeed(id: Long)
 
-    // Single-column updates, so a tap on the Needs screen cannot overwrite an
-    // edit the assistant made to the same row a moment earlier.
-    abstract suspend fun setNeedHelpedAt(id: Long, helpedAt: Long?): Int
-
-    abstract suspend fun setNeedStatus(id: Long, status: String, confirmedAt: Long): Int
-
     abstract suspend fun deleteCapability(id: Long)
 
     abstract suspend fun insertAffiliation(affiliation: AffiliationEntity): Long
@@ -92,19 +86,6 @@ abstract class NetworkDao {
     abstract suspend fun deleteFact(id: Long)
 
     abstract suspend fun touchPerson(personId: Long, updatedAt: Long)
-
-    protected abstract suspend fun setAliases(personId: Long, aliases: String, updatedAt: Long)
-
-    /**
-     * Adds one other name and leaves every other column alone, so linking a
-     * check-in name cannot overwrite an edit the assistant just made.
-     */
-    open suspend fun addAlias(personId: Long, name: String, now: Long): PersonEntity {
-        val person = person(personId) ?: throw IllegalArgumentException("That person no longer exists")
-        val aliases = PersonNames.clean(person.name, person.otherNames + name)
-        setAliases(personId, aliases, now)
-        return person.copy(aliases = aliases, updatedAt = now)
-    }
 
     abstract suspend fun allPeople(): List<PersonEntity>
 

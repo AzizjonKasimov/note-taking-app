@@ -5,6 +5,7 @@ import com.azizjon.notes.BuildConfig
 import com.azizjon.notes.life.FileEdit
 import com.azizjon.notes.life.LifeRepository
 import com.azizjon.notes.life.TextMerge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,7 +25,12 @@ enum class ChangeResult { DONE, NOT_FOUND, CLASH, NO_LIST }
  * used to do (checklist steps, repeating events, old events to past.md), and the reminders at
  * 08:00 and 20:00.
  */
-class Reminders(private val context: Context, private val life: LifeRepository) {
+class Reminders(
+    private val context: Context,
+    private val life: LifeRepository,
+    /** Who to keep in touch with on a day, for the 08:00 reminder (2.14); null when nobody is due. */
+    private val keepInTouch: suspend (LocalDate) -> ReminderNotifications.KeepInTouchDue? = { null },
+) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
@@ -199,7 +205,15 @@ class Reminders(private val context: Context, private val life: LifeRepository) 
     /** The 08:00 reminder: what is due today. False when there is nothing to tell, or it cannot show. */
     suspend fun postMorning(today: LocalDate = LocalDate.now(), alert: Boolean = true): Boolean {
         val text = life.read(UPCOMING) ?: return false
-        return ReminderNotifications.morning(context, ReminderPlan.parseUpcoming(text), today, warnings, alert)
+        // People's part must never cost the list's reminder.
+        val people = try {
+            keepInTouch(today)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            null
+        }
+        return ReminderNotifications.morning(context, ReminderPlan.parseUpcoming(text), today, warnings, alert, people)
     }
 
     /** The 20:00 reminder: what to prepare for tomorrow's events. False when none is on tomorrow. */

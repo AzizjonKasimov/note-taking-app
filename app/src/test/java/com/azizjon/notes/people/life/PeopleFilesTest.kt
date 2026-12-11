@@ -75,6 +75,23 @@ class PeopleFilesTest {
     }
 
     @Test
+    fun keepInTouchFieldsAreWrittenOnlyWhenSet() {
+        // A person on the defaults keeps the file they had before 2.14, so the update rewrites nobody.
+        val plain = JSONObject(PeopleFiles.files(payload).getValue("people/dana-whitfield-12.json")).getJSONObject("person")
+        assertFalse(plain.has("keepInTouchDays"))
+        assertFalse(plain.has("snoozedUntil"))
+
+        val set = payload.copy(
+            snapshot = payload.snapshot.copy(people = listOf(dana.copy(keepInTouchDays = 30, snoozedUntil = "2026-12-18"), minsu.copy(keepInTouchDays = 0))),
+        )
+        val back = PeopleFiles.read(PeopleFiles.files(set)).snapshot.people.associateBy { it.id }
+        assertEquals(30, back.getValue(12).keepInTouchDays)
+        assertEquals("2026-12-18", back.getValue(12).snoozedUntil)
+        assertEquals(0, back.getValue(7).keepInTouchDays)
+        assertEquals("", back.getValue(7).snoozedUntil)
+    }
+
+    @Test
     fun theSameRecordsWriteTheSameFiles() {
         // Saving again after no change must change nothing, or every save would commit every person.
         assertEquals(PeopleFiles.files(payload), PeopleFiles.files(payload.copy()))

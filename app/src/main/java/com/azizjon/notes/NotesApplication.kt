@@ -20,6 +20,8 @@ import com.azizjon.notes.people.ai.carryOut
 import com.azizjon.notes.people.data.AiFeedbackEntity
 import com.azizjon.notes.people.data.RowChange
 import com.azizjon.notes.people.feedback.installedAppVersion
+import com.azizjon.notes.people.followup.KeepInTouch
+import com.azizjon.notes.people.followup.KeepInTouchActions
 import com.azizjon.notes.people.life.PeopleMerge
 import com.azizjon.notes.data.ActiveEditorSessionStore
 import com.azizjon.notes.data.NotebookImageStore
@@ -32,7 +34,6 @@ import com.azizjon.notes.life.SyncWorker
 import com.azizjon.notes.life.TokenStore
 import com.azizjon.notes.people.PeopleModule
 import com.azizjon.notes.people.PeopleStorage
-import com.azizjon.notes.people.checkin.EveningCheckin
 import com.azizjon.notes.reminders.ReminderAlarms
 import com.azizjon.notes.reminders.ReminderNotifications
 import com.azizjon.notes.reminders.Reminders
@@ -42,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 /** Owns the single repository/voice instances for the process (simple manual DI). */
 class NotesApplication : Application() {
@@ -53,16 +55,29 @@ class NotesApplication : Application() {
     val folderAppearance: FolderAppearanceStore by lazy { FolderAppearanceStore(this) }
     /** The notes repo; People's files in it merge record by record in a sync (2.7). */
     val life: LifeRepository by lazy { LifeRepository(this, appScope, PeopleMerge.fileMerger) }
-    val reminders: Reminders by lazy { Reminders(this, life) }
+
+    /** The reminder list's reminders; the 08:00 one also names who to keep in touch with (2.14). */
+    val reminders: Reminders by lazy {
+        Reminders(this, life) { today ->
+            val due = KeepInTouch.due(people.repository.snapshot(), today, ZoneId.systemDefault())
+            ReminderNotifications.KeepInTouchDue(
+                lines = due.take(KeepInTouch.ON_TODAY).map { "${it.person.name} (${KeepInTouch.lastTalkLabel(it, today).lowercase()})" },
+                count = due.size,
+            )
+        }
+    }
 
     /** The AI gateway's key, which the user enters in Settings. */
     val gatewayKey: TokenStore by lazy { TokenStore(this, TokenStore.GATEWAY_PREFS_NAME, TokenStore.GATEWAY_KEY_ALIAS) }
 
-    /** People (Network App until 2.5): its records, check-in, copy in the notes repo, and PC drafts. */
+    /** People (Network App until 2.5): its records, their files in the notes repo, and PC drafts. */
     val people: PeopleModule by lazy { PeopleModule(this, life) }
 
-    /** What is being written in the Today box, which shares, the check-in, and PC drafts fill too. */
+    /** What is being written in the Today box, which shares and PC drafts fill too, and Ideas sends from. */
     val composer: AssistantComposer by lazy { AssistantComposer(appScope, people.captureDraftStore, PhotoPreparer(this)) }
+
+    /** Done, Later, Ideas, and how often, for Today's and the People tab's keep-in-touch reminders (2.14). */
+    val keepInTouch: KeepInTouchActions by lazy { KeepInTouchActions(people.repository, composer) }
 
     /**
      * The "tell me anything" box on Today: the assistant's conversation since the app started. From
@@ -138,9 +153,10 @@ class NotesApplication : Application() {
         // People's own assistant and its permission, which covered its records only, became the one
         // assistant in 2.6, which asks again.
         deleteSharedPreferences(PeopleStorage.ASSISTANT_PREFS)
+        // People's check-in went in 2.14, when People became keep-in-touch reminders: its evening
+        // reminder, its settings, and the contact and chat names it kept on the phone go with it.
+        PeopleStorage.removeCheckin(this)
         if (life.isCloned()) SyncWorker.schedulePeriodic(this)
-        // Re-creates People's evening check-in if its schedule was ever lost; leaves a live one alone.
-        EveningCheckin.schedule(this, people.checkinSettings.state, replace = false)
         // From 2.8 People's records live only in their files: they are read now, and every sync runs
         // around them, so People takes in what changed elsewhere whether or not a screen is open.
         people.store.open(people.appScope)

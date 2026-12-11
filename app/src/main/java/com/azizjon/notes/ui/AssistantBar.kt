@@ -76,6 +76,7 @@ import com.azizjon.notes.assistant.AssistantSession.UndoState
 import com.azizjon.notes.assistant.GatewayClient
 import com.azizjon.notes.people.ai.PhotoLimits
 import com.azizjon.notes.people.feedback.AiFeedbackLabel
+import com.azizjon.notes.people.followup.KeepInTouch
 import com.azizjon.notes.people.life.PcDrafts
 import com.azizjon.notes.people.ui.AttachedPhotosRow
 import com.azizjon.notes.people.ui.FeedbackDialog
@@ -113,6 +114,7 @@ fun AssistantBar(
     val preparing by composer.preparing.collectAsStateWithLifecycle()
     val notice by composer.notice.collectAsStateWithLifecycle()
     val focusRequested by composer.focusRequested.collectAsStateWithLifecycle()
+    val sendRequested by composer.sendRequested.collectAsStateWithLifecycle()
     val waiting by drafts.drafts.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
     var talking by remember { mutableStateOf(false) }
@@ -126,7 +128,7 @@ fun AssistantBar(
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
 
-    // Held as a TextFieldValue so text put in from elsewhere (a share, the check-in, a PC draft)
+    // Held as a TextFieldValue so text put in from elsewhere (a share, a PC draft)
     // leaves the cursor at its end, ready to type on.
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     LaunchedEffect(text) {
@@ -162,6 +164,39 @@ fun AssistantBar(
             SendResult.NEEDS_CONSENT -> askConsent = true
             SendResult.BUSY, SendResult.EMPTY -> Unit
         }
+    }
+
+    /**
+     * Sends a message a button asked for, such as a keep-in-touch reminder's Ideas, leaving the box
+     * as it is. The message stays with the composer until it is sent, or dropped, so it outlives
+     * this screen being rebuilt while the permission question is open.
+     */
+    fun sendFromButton(message: String) {
+        if (!session.configured) {
+            needKey = true
+            composer.sendHandled()
+            return
+        }
+        needKey = false
+        when (session.send(message)) {
+            SendResult.SENT -> {
+                composer.sendHandled()
+                showEarlier = false
+                focus.clearFocus()
+            }
+            SendResult.NEEDS_CONSENT -> askConsent = true
+            SendResult.BUSY -> {
+                composer.sendHandled()
+                composer.showNotice("The assistant is still on your last message. Try again when it is done.")
+            }
+            SendResult.EMPTY -> composer.sendHandled()
+        }
+    }
+
+    // Runs again once the permission question closes, so an allowed message goes out then.
+    LaunchedEffect(sendRequested, askConsent) {
+        if (askConsent) return@LaunchedEffect
+        composer.sendRequested.value?.let(::sendFromButton)
     }
 
     Surface(tonalElevation = 3.dp) {
@@ -306,10 +341,12 @@ fun AssistantBar(
             onAllow = {
                 askConsent = false
                 session.allow()
-                send()
+                // A button's message waiting with the composer goes out from the effect above.
+                if (composer.sendRequested.value == null) send()
             },
             onDismiss = {
                 askConsent = false
+                composer.sendHandled()
                 composer.showNotice("The assistant needs that permission. Today, your notes, and People work without it.")
             },
         )
@@ -423,7 +460,11 @@ private fun ExchangeCard(
         }
         val copyable = exchange.reply?.takeIf { status == Status.Done && it.isNotBlank() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            copyable?.let { CopyButton(it) }
+            // Follow-up ideas end with a message to send (2.14): the button copies just that message.
+            copyable?.let { reply ->
+                val message = KeepInTouch.ideasMessage(reply)
+                if (message != null) CopyButton(message, "Copy message") else CopyButton(reply)
+            }
             when {
                 exchange.reported != null -> Text(
                     "Reported: " + AiFeedbackLabel.titleFor(exchange.reported),
@@ -439,9 +480,9 @@ private fun ExchangeCard(
     }
 }
 
-/** Copies the whole reply, and says so on the button for a moment. */
+/** Copies [text] (the whole reply, or the message at its end), and says so on the button for a moment. */
 @Composable
-private fun CopyButton(text: String) {
+private fun CopyButton(text: String, label: String = "Copy") {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember(text) { mutableStateOf(false) }
@@ -460,7 +501,7 @@ private fun CopyButton(text: String) {
     ) {
         Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(if (copied) "Copied" else "Copy")
+        Text(if (copied) "Copied" else label)
     }
 }
 
