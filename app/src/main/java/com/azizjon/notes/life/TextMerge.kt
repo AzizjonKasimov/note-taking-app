@@ -50,9 +50,20 @@ object TextMerge {
     /** True for files JGit would not merge line by line (NUL bytes near the start). */
     fun isBinary(bytes: ByteArray): Boolean = RawText.isBinary(bytes)
 
-    /** True when [text] still holds a block of both versions from a clash. */
+    /**
+     * True when [text] still holds a block of both versions from a clash. A note that only names the
+     * markers in a sentence, as the reminder list's rules do, holds none.
+     */
     fun hasConflict(text: String): Boolean =
-        text.contains(START_MARKER) && text.contains(END_MARKER)
+        // Almost no note has the words at all, and this runs for every note of the list.
+        text.contains(START_MARKER) && text.contains(END_MARKER) &&
+            text.split("\n").let { lines -> lines.any { isMarker(it, START_MARKER) } && lines.any { isMarker(it, END_MARKER) } }
+
+    /**
+     * A marker is a line of its own, as [merge] writes it. An editor on the PC may have added a
+     * carriage return or a space after it since.
+     */
+    private fun isMarker(line: String, marker: String) = line.trimEnd() == marker
 
     enum class Keep { PHONE, PC, BOTH }
 
@@ -67,10 +78,10 @@ object TextMerge {
         var other: MutableList<String>? = null
         for (line in text.split("\n")) {
             when {
-                line == START_MARKER && phone != null -> return null
-                line == START_MARKER -> phone = ArrayList()
-                line == MIDDLE_MARKER && phone != null && other == null -> other = ArrayList()
-                line == END_MARKER && other != null -> {
+                isMarker(line, START_MARKER) && phone != null -> return null
+                isMarker(line, START_MARKER) -> phone = ArrayList()
+                isMarker(line, MIDDLE_MARKER) && phone != null && other == null -> other = ArrayList()
+                isMarker(line, END_MARKER) && other != null -> {
                     if (keep != Keep.PC) out += phone!!
                     if (keep != Keep.PHONE) out += other
                     phone = null

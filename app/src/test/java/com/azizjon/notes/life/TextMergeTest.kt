@@ -35,6 +35,28 @@ class TextMergeTest {
     }
 
     @Test
+    fun aNoteThatOnlyNamesTheMarkersHoldsNoClash() {
+        val rules = "# Rules\n\n- If the list holds lines between `<<<<<<< phone` and `>>>>>>> PC`, both changed\n  the same lines.\n\n"
+        assertFalse(TextMerge.hasConflict(rules))
+        // A clash in that same note still counts, and settling it leaves the sentence alone.
+        val clash = TextMerge.merge(rules + "old\n", rules + "phone's\n", rules + "pc's\n").text
+        assertTrue(TextMerge.hasConflict(clash))
+        assertEquals(rules + "phone's\n", TextMerge.resolve(clash, TextMerge.Keep.PHONE))
+    }
+
+    @Test
+    fun aClashIsFoundHoweverItsLinesEnd() {
+        assertTrue(TextMerge.hasConflict(TextMerge.merge("a\nb", "a\nB phone", "a\nB pc").text))
+        val windows = TextMerge.merge("a\r\nb\r\n", "a\r\nB phone\r\n", "a\r\nB pc\r\n").text
+        assertTrue(TextMerge.hasConflict(windows))
+        assertEquals("a\r\nB phone\r\n", TextMerge.resolve(windows, TextMerge.Keep.PHONE))
+        // An editor on the PC can give every line such an ending, the markers' lines too.
+        val saved = TextMerge.merge("a\nb\nc\n", "a\nB phone\nc\n", "a\nB pc\nc\n").text.replace("\n", "\r\n")
+        assertTrue(TextMerge.hasConflict(saved))
+        assertEquals("a\r\nB pc\r\nc\r\n", TextMerge.resolve(saved, TextMerge.Keep.PC))
+    }
+
+    @Test
     fun bothCreatingTheSameFileKeepsBoth() {
         val result = TextMerge.merge(null, "phone's\n", "pc's\n")
         assertTrue(result.conflicted)
