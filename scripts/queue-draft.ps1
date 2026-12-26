@@ -1,12 +1,12 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Queue a draft for the assistant in Notes, as a file in the notes repo's people/drafts/.
+    Queue a draft for the assistant in Butler, as a file in the notes repo's people/drafts/.
 
 .DESCRIPTION
     Sessions on this PC use this to hand an update to the phone without copy and
     paste. The draft goes to the notes repo's people/drafts/ on GitHub as a plain
-    text file named after when it was queued. After the phone's next sync, Notes
+    text file named after when it was queued. After the phone's next sync, Butler
     shows it above the box on Today, sends nothing until the user taps Send, and
     deletes the file once the draft is used.
 
@@ -101,5 +101,5 @@ end {
         }
         throw "Could not upload the draft: $($upload.Error)"
     }
-    Write-Host "Queued a $($text.Length)-character draft as people/drafts/$name in $Owner/$LifeRepo. Notes shows it above the box on Today after the phone's next sync." -ForegroundColor Green
+    Write-Host "Queued a $($text.Length)-character draft as people/drafts/$name in $Owner/$LifeRepo. Butler shows it above the box on Today after the phone's next sync." -ForegroundColor Green
 }

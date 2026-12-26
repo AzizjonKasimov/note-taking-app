@@ -73,22 +73,22 @@ fun ReminderSettingsCard() {
                 })
             }
             if (on && !canPost) {
-                Problem("Notifications are off for Notes, so the reminders cannot show.") {
+                Problem("Notifications are off for Butler, so the reminders cannot show.") {
                     OutlinedButton(onClick = { context.open(appNotificationSettings(context)) }) { Text("Turn on notifications") }
                 }
             }
             if (on && !exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Problem("Android lets Notes set only inexact alarms, so a reminder may come some minutes late.") {
+                Problem("Android lets Butler set only inexact alarms, so a reminder may come some minutes late.") {
                     OutlinedButton(onClick = {
                         context.open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
                     }) { Text("Allow exact alarms") }
                 }
             }
             if (on && restricted) {
-                Problem("Notes's battery use is restricted, so Android may hold the reminders back.") {
+                Problem("Butler's battery use is restricted, so Android may hold the reminders back.") {
                     OutlinedButton(onClick = {
                         context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-                    }) { Text("Open Notes's settings") }
+                    }) { Text("Open Butler's settings") }
                 }
             }
             if (BuildConfig.DEBUG) {

@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Look people up from this PC, in the people folder of the notes repo (Notes'
+    Look people up from this PC, in the people folder of the notes repo (Butler's
     People since 2.5).
 
 .DESCRIPTION

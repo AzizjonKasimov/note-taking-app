@@ -95,7 +95,7 @@ class ReminderEditsTest {
             "Meetup #17: When is the next meetup?",
             "  20 December,\n2 PM ",
         )
-        assertEquals("- 2026-11-25 10:12 (answered in the Notes app) \"Meetup #17: When is the next meetup?\" 20 December, 2 PM", entry)
+        assertEquals("- 2026-11-25 10:12 (answered in Butler) \"Meetup #17: When is the next meetup?\" 20 December, 2 PM", entry)
         val intro = "# Inbox\n\nThings for the next Claude session.\n"
         val first = ReminderEdits.appendToInbox(intro, entry)
         assertEquals("$intro\n$entry\n", first)

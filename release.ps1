@@ -1,7 +1,7 @@
 #Requires -Version 5
 <#
 .SYNOPSIS
-    Build, sign, and publish a new Notes release, and update the in-app updater manifest.
+    Build, sign, and publish a new Butler release, and update the in-app updater manifest.
 
 .DESCRIPTION
     1. Bumps versionCode / versionName in app/build.gradle.kts
@@ -27,7 +27,7 @@ if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk
 
 $releasesRepo = 'AzizjonKasimov/note-taking-app-releases'
 $releasesDir  = Join-Path (Split-Path $proj -Parent) 'note-taking-app-releases'
-$apkUrl = "https://github.com/$releasesRepo/releases/download/v$VersionName/Notes-$VersionName.apk"
+$apkUrl = "https://github.com/$releasesRepo/releases/download/v$VersionName/Butler-$VersionName.apk"
 
 Write-Host "==> Bumping version to $VersionName (code $VersionCode)" -ForegroundColor Cyan
 $gradleFile = Join-Path $proj 'app\build.gradle.kts'
@@ -40,9 +40,9 @@ Write-Host "==> Building signed release APK" -ForegroundColor Cyan
 & (Join-Path $proj 'gradlew.bat') -p $proj assembleRelease
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed." }
 $built = Join-Path $proj 'app\build\outputs\apk\release\app-release.apk'
-$named = Join-Path $proj "app\build\outputs\apk\release\Notes-$VersionName.apk"
+$named = Join-Path $proj "app\build\outputs\apk\release\Butler-$VersionName.apk"
 Copy-Item $built $named -Force
-Copy-Item $named (Join-Path $proj "Notes-$VersionName.apk") -Force
+Copy-Item $named (Join-Path $proj "Butler-$VersionName.apk") -Force
 # The app installs an update only when its size and SHA-256 match these (People's rules, since 2.5).
 $apkSizeBytes = (Get-Item -LiteralPath $named).Length
 $apkSha256 = (Get-FileHash -LiteralPath $named -Algorithm SHA256).Hash.ToLowerInvariant()

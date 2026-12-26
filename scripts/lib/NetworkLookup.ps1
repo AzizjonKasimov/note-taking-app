@@ -227,7 +227,7 @@ function Format-PersonProfile {
 
 function Format-KeepInTouch($Index, $Person, [DateTime]$Today = [DateTime]::Today) {
     <#
-    Where the person stands with Notes' keep-in-touch reminders (2.14, KeepInTouch.kt there): how
+    Where the person stands with Butler's keep-in-touch reminders (2.14, KeepInTouch.kt there): how
     often, the last talk (their latest note, not counting one from a web lookup, or when they were
     added), and the next reminder, later when they were put off ("snoozedUntil"). Nothing for the
     owner's own profile or an archived person, whom no reminder is about.

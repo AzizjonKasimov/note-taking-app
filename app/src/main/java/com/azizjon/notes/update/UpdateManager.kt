@@ -122,7 +122,7 @@ class UpdateManager(private val context: Context) {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Notes-Updater")
+            setRequestProperty("User-Agent", "Butler-Updater")
         }
 
     companion object {

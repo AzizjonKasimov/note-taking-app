@@ -1,5 +1,5 @@
 # Reading People's files in the notes repo (life) on this machine: one JSON file per person in
-# life\people\, written by Notes' People tab on the phone since 2.5 (PeopleFiles.kt there), and
+# life\people\, written by Butler's People tab on the phone since 2.5 (PeopleFiles.kt there), and
 # kept current on this PC by the life-pull hooks. Used by network-lookup.ps1. Dot-source it.
 
 function Get-LifePeopleFolder {
@@ -42,7 +42,7 @@ function Get-PeopleFromLife {
     <#
     Reads every person's file into one object with a list for each kind of record (people,
     interactions, needs, capabilities, affiliations, facts), which Invoke-NetworkLookup prints
-    from. The files hold contact values since Notes 2.7, which the lookup never prints (only
+    from. The files hold contact values since 2.7, which the lookup never prints (only
     whether one is saved), and the assistant's reports (reports.json) are not read.
     #>
     param([Parameter(Mandatory)][string]$Folder)
@@ -58,7 +58,7 @@ function Get-PeopleFromLife {
         if ($file.LastWriteTimeUtc -gt $newest) { $newest = $file.LastWriteTimeUtc }
         $doc = Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8 | ConvertFrom-Json
         if ($doc.format -ne 'notes-people-person' -or ($null -ne $doc.version -and $doc.version -ne 1)) {
-            throw "$($file.Name) was written by a Notes that this script does not know. Update this checkout."
+            throw "$($file.Name) was written by a version of Butler that this script does not know. Update this checkout."
         }
         # One file is one person, whose records are theirs whatever "personId" says. What an agent
         # added since the phone's last sync has no ids yet (a new person's file, such as

@@ -103,7 +103,7 @@ fun PeopleSettingsCard() {
                     )
                 }
                 Text(
-                    "Off on your phone: there the released Notes owns the folder. While off, this test build reads the " +
+                    "Off on your phone: there the released Butler owns the folder. While off, this test build reads the " +
                         "files and keeps its own changes in memory only, until it closes.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

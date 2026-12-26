@@ -236,7 +236,7 @@ $questions
 
     @Test
     fun anOpenLineStaysWithItsEvent() {
-        // The Notes app shows a button on Today for each file an event names on an "open:" line. Both
+        // Butler shows a button on Today for each file an event names on an "open:" line. Both
         // tools read it as one of the event's key: value lines: expand adds the steps after it, and
         // prune moves it to past.md with the rest of the block.
         val open = "open: meetups/plans/meetup-17-cheat-sheet.md"

@@ -118,7 +118,7 @@ fun SettingsScreen(
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     }
                     Text(
-                        "Notes syncs when you open or leave the app, a few seconds after you close a note, and every " +
+                        "Butler syncs when you open or leave the app, a few seconds after you close a note, and every " +
                             "30 minutes. Without a connection, your changes wait on the phone.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

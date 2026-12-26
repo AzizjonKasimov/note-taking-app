@@ -53,7 +53,7 @@ fun ConnectScreen(viewModel: NotesViewModel, connection: Connection) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Notes keeps your notes in your life repo on GitHub, so this phone and your PC have the same notes.",
+                "Butler keeps your notes in your life repo on GitHub, so this phone and your PC have the same notes.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text("1. Make a token on GitHub", style = MaterialTheme.typography.titleMedium)

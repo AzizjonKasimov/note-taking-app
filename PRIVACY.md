@@ -1,18 +1,20 @@
-# Notes: People and privacy
+# Butler: People and privacy
 
-People (Network App until Notes 2.5) keeps private information about people: who they are, dated
+Butler was called Notes until 2.15.
+
+People (Network App until 2.5) keeps private information about people: who they are, dated
 notes of conversations, what they need, and what they can offer. Since 2.14 its tab reminds you to
 keep in touch with them. This page says what it keeps,
 where, and what leaves the phone, including through the assistant, which reads your notes and your
-people alike. The rest of Notes, the notes repo, is described in the [README](README.md).
+people alike. The rest of Butler, the notes repo, is described in the [README](README.md).
 
 ## Where People's data lives
 
-- In your notes repo, which must be private on GitHub, and nowhere else. Since Notes 2.8 its
+- In your notes repo, which must be private on GitHub, and nowhere else. Since 2.8 its
   `people/` folder is the only place People keeps its records: one JSON file per person, contact
   values (phone numbers, emails) included, and `reports.json` (below). Anyone who can open your
   notes repo can read these files, and git keeps their earlier versions in the repo's history.
-- On the phone, the files are in the clone of your notes repo that Notes keeps in the app's private
+- On the phone, the files are in the clone of your notes repo that Butler keeps in the app's private
   storage. People reads them when the app starts and holds them in memory while it runs; each change
   is written to the person's file and committed at once, and the next sync pushes it with your
   notes. Right after each sync, People reads what changed in the files elsewhere, such as an edit by
@@ -23,7 +25,7 @@ people alike. The rest of Notes, the notes repo, is described in the [README](RE
   phone's clone, and the next sync sends it.
 - Android's own cloud backup and device-to-device transfer leave out every People file on the
   phone (its settings and the box's unsent message). The notes repo's clone was never in that
-  backup. The rest of Notes uses that backup for its settings.
+  backup. The rest of Butler uses that backup for its settings.
 - There is no account, analytics, telemetry, advertising, contact scraping, or automatic import of
   your address book.
 - Browsing, search, and the keep-in-touch reminders (Done, Later, how often) work without the AI
@@ -31,15 +33,15 @@ people alike. The rest of Notes, the notes repo, is described in the [README](RE
 
 ## Moving from Network App
 
-Once, when you move: Network App 0.21 hands everything to Notes on the phone, app to app: every
-person and record, and the reports (it also sends the check-in's answers, which Notes leaves aside
-since 2.14). Nothing leaves the phone in that hand-over. Network App sends it only to Notes signed with Notes' own key, and Notes takes it only
-from Network App signed with Network App's key, and only while its People is empty. Notes then
-writes the `people/` folder.
+Once, when you move: Network App 0.21 hands everything to Butler on the phone, app to app: every
+person and record, and the reports (it also sends the check-in's answers, which Butler leaves aside
+since 2.14). Nothing leaves the phone in that hand-over. Network App sends it only to Butler signed
+with Butler's own key, and Butler takes it only from Network App signed with Network App's key, and
+only while its People is empty. Butler then writes the `people/` folder.
 
 ## The assistant
 
-From Notes 2.6 there is one assistant, the "tell me anything" box on Today, for your notes and your
+From 2.6 there is one assistant, the "tell me anything" box on Today, for your notes and your
 people alike: you tell it about people there, and ask it about them. The first message asks once for
 permission to read your notes and people; you can take it back in Settings → Assistant, and without
 it everything else still works.
@@ -96,7 +98,7 @@ Until 2.14 People had a **Check-in**, which read the names of your phone's conta
 of one-to-one chats (with Android's contacts permission and notification access, each source off
 until you turned it on), kept them in a file on the phone, and could remind you in the evening. It is
 gone: 2.14 no longer asks for those permissions, and at start it deletes that file, the check-in's
-settings, and its evening reminder. Notes no longer has the part that read chat notifications, so
+settings, and its evening reminder. Butler no longer has the part that read chat notifications, so
 notification access you gave it earlier reads nothing.
 
 ## Drafts from your PC

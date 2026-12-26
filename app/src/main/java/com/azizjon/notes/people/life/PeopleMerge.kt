@@ -36,7 +36,7 @@ object PeopleMerge {
     fun parse(text: String): Doc {
         val json = runCatching { JSONObject(text) }.getOrElse { throw PeopleDataException("it is not readable JSON") }
         if (json.optString("format") != PERSON_FORMAT || json.optInt("version", VERSION) != VERSION) {
-            throw PeopleDataException("it is not a person's file that this Notes knows")
+            throw PeopleDataException("it is not a person's file that this version of Butler knows")
         }
         val person = json.optJSONObject("person") ?: throw PeopleDataException("it has no person")
         return Doc(person, SECTIONS.associateWith { name -> json.optJSONArray(name).objects() })

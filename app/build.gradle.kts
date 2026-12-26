@@ -159,7 +159,7 @@ kotlin {
 val copyDebugApkToRoot by tasks.registering {
     dependsOn("packageDebug")
     val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
-    val rootApk = rootProject.layout.projectDirectory.file("Notes-debug.apk")
+    val rootApk = rootProject.layout.projectDirectory.file("Butler-debug.apk")
     inputs.file(debugApk)
     outputs.file(rootApk)
 

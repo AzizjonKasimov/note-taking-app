@@ -49,7 +49,7 @@ object MoveFromNetworkApp {
     fun decode(text: String): Move {
         val root = runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("The move's file could not be read.") }
         require(root.optString("format") == FORMAT) { "This is not a move from Network App." }
-        require(root.optInt("version") == VERSION) { "This move comes from a Network App that Notes does not know." }
+        require(root.optInt("version") == VERSION) { "This move comes from a Network App that Butler does not know." }
         val payload = PeopleJson.payloadFromJson(
             root.optJSONObject("payload") ?: throw IllegalArgumentException("The move holds no records."),
         )

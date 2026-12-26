@@ -69,7 +69,7 @@ class VoiceController internal constructor(
         // Android closes the app when a microphone service starts without the permission, so a mic
         // button that forgot to ask (rememberMicStarter) gets a message instead.
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            _state.value = VoiceState.Failed("Notes needs the microphone for this. Tap the mic again and allow it.", canRetry = false)
+            _state.value = VoiceState.Failed("Butler needs the microphone for this. Tap the mic again and allow it.", canRetry = false)
             return
         }
         unloading?.cancel()

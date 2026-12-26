@@ -21,7 +21,7 @@ class LifeSettings(context: Context) {
         set(value) = prefs.edit().putString("login", value).apply()
 
     var authorName: String
-        get() = prefs.getString("author_name", null) ?: "Notes app"
+        get() = prefs.getString("author_name", null) ?: "Butler"
         set(value) = prefs.edit().putString("author_name", value).apply()
 
     /** GitHub's no-reply address for the account, so commits show as the user's without an email. */

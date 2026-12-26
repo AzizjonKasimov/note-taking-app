@@ -190,7 +190,7 @@ object PeopleJson {
      */
     fun payloadFromJson(json: JSONObject): PeoplePayload {
         if (json.optInt("schemaVersion") != SCHEMA_VERSION) {
-            throw PeopleDataException("These records come from a Network App that Notes does not know.")
+            throw PeopleDataException("These records come from a Network App that Butler does not know.")
         }
         val snapshot = NetworkSnapshot(
             people = json.getJSONArray("people").mapObjects(::readPerson),

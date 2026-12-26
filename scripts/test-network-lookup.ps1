@@ -4,7 +4,7 @@
     Check the network lookup against a made-up people folder.
 
 .DESCRIPTION
-    Writes obviously synthetic people as the files Notes' People keeps in the notes
+    Writes obviously synthetic people as the files Butler's People keeps in the notes
     repo (one per person, and the assistant's reports), then runs
     lib\NetworkLookup.ps1 on what lib\PeopleFiles.ps1 reads from them: name,
     other-name, and word-order matches, searches with and without archived people,
@@ -111,7 +111,7 @@ $folderPath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-people-$
 $emptyPath = Join-Path ([IO.Path]::GetTempPath()) "network-lookup-test-empty-$([guid]::NewGuid())"
 try {
     Write-Host '==> The notes repo''s people folder' -ForegroundColor Cyan
-    # The files Notes' People writes (PeopleFiles.kt): one per person, with contact values since 2.7, and the reports.
+    # The files Butler's People writes (PeopleFiles.kt): one per person, with contact values since 2.7, and the reports.
     New-Item -ItemType Directory -Path $folderPath | Out-Null
     foreach ($person in $people) {
         $id = $person.id

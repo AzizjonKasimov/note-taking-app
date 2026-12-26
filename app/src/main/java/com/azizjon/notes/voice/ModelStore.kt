@@ -48,7 +48,7 @@ internal class ModelStore(private val context: Context, private val scope: Corou
         val enqueued = SpeechModel.files.filterNot { File(dir, it.name).length() == it.size }.map { file ->
             File(dir, file.name + PART).delete()
             val request = DownloadManager.Request(Uri.parse(SpeechModel.url(file)))
-                .setTitle("Notes speech model")
+                .setTitle("Butler speech model")
                 .setDescription(file.name)
                 .setDestinationInExternalFilesDir(context, MODELS, "${SpeechModel.ID}/${file.name}$PART")
                 .setAllowedOverMetered(false)

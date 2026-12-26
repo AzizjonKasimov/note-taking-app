@@ -3,8 +3,8 @@ param()
 
 # Opt-in live gateway smoke test.
 #
-# Runs People's assistant (Network App until Notes 2.5) against the real
-# gateway, with synthetic records, on a debug build of Notes.
+# Runs People's assistant (Network App until 2.5) against the real
+# gateway, with synthetic records, on a debug build of Butler.
 #
 # The key is never handled by this script. It is read at runtime from the
 # app's own encrypted storage, so it must be saved once on the device via
@@ -72,7 +72,7 @@ try {
     Write-Host $report
 
     if ($report -match "Save the AI key") {
-        throw "No AI key is saved on $serial. Open Notes debug, go to Settings -> Assistant, enter the key, then run this script again."
+        throw "No AI key is saved on $serial. Open Butler debug, go to Settings -> Assistant, enter the key, then run this script again."
     }
     if ($report -match "FAILURES!!!" -or $report -notmatch "OK \(") {
         throw "Live gateway instrumentation test failed."

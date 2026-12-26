@@ -3,6 +3,7 @@ package com.azizjon.notes.assistant
 import com.azizjon.notes.people.ai.PeopleTools
 import com.azizjon.notes.people.data.PersonEntity
 import com.azizjon.notes.people.data.memoryPeople
+import java.io.File
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
@@ -126,6 +127,17 @@ class AssistantRunTest {
         assertTrue(!system.contains("Not sent"))
         assertTrue(gateway.input!!.startsWith("Today is Thursday 2026-11-26, 14:05 (Asia/Seoul)."))
         assertTrue(gateway.input!!.endsWith("The user's message:\nIdea: a bus app"))
+    }
+
+    /** So "Butler, remind me to…" reaches it as a call, and it can say who it is. */
+    @Test
+    fun theAssistantKnowsTheAppsName() {
+        val strings = File("src/main/res/values/strings.xml").readText()
+        val name = Regex("""name="app_name">([^<]+)<""").find(strings)!!.groupValues[1]
+        for (withPeople in listOf(true, false)) {
+            val system = AssistantPrompt.system(rules = null, listRules = null, withPeople = withPeople)
+            assertTrue(system.startsWith("You are the assistant inside $name, "))
+        }
     }
 
     @Test

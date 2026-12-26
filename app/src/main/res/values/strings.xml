@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Notes</string>
+    <string name="app_name">Butler</string>
     <!-- The one assistant in the box on Today (2.6; People's own assistant until then) -->
     <string name="ai_request_channel_name">Assistant</string>
     <string name="ai_request_notification_title">The assistant is working</string>

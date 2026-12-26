@@ -1,6 +1,9 @@
-# Notes
+<img src="branding/icon.png" width="112" alt="Butler's icon: a butler's jacket with a turquoise silk bow tie">
 
-A simple, offline-first note-taking app for Android. Native **Kotlin + Jetpack Compose** (Material 3).
+# Butler
+
+Butler (Notes until 2.15) is an offline-first note-taking app for Android: tell it anything, typed or
+spoken, and its assistant files it in your notes. Native **Kotlin + Jetpack Compose** (Material 3).
 Your notes are the Markdown files of your own private GitHub repo: the app keeps a git clone of it
 on the phone (**JGit**) and syncs it, so the phone and your computer share one set of notes.
 
@@ -69,6 +72,7 @@ tools/sync-test-server/      # A local stand-in for GitHub, for trying sync on a
 tools/fake-gateway/          # A local stand-in for the AI gateway, for trying the assistant box on an emulator (PC)
 tools/fake-life/             # A made-up notes repo with made-up people, for trying People and keep in touch on an emulator (PC)
 scripts/                     # People on the PC: lookups, drafts for the phone, the live test
+branding/                    # The app icon and the script that renders it (see App icon)
 ```
 
 ## Build & run
@@ -78,7 +82,7 @@ must point `sdk.dir` at your SDK (it is gitignored).
 
 ```powershell
 # Debug APK -> app/build/outputs/apk/debug/app-debug.apk
-# Convenience copy for sharing -> Notes-debug.apk in the project root
+# Convenience copy for sharing -> Butler-debug.apk in the project root
 .\gradlew.bat assembleDebug
 
 # Install onto a connected device / emulator (USB debugging enabled)
@@ -89,12 +93,28 @@ To put it on your phone: enable **Developer options → USB debugging**, connect
 then `installDebug` — or copy `app-debug.apk` to the phone and open it (allow installs
 from this source).
 
-Debug builds install as a separate app, **Notes debug** (`com.azizjon.notes.debug`), beside the
+Debug builds install as a separate app, **Butler debug** (`com.azizjon.notes.debug`), beside the
 released one, so a phone keeps its real notes while a build is tested. They skip the update check.
 
 The speech engine, sherpa-onnx, ships as an AAR on its GitHub release rather than on Maven Central:
 the first build downloads it into `app/libs/` (gitignored) and checks it against the release's
 SHA-256. Release builds include only arm64 native code; debug builds add x86_64 for emulators.
+
+## App icon
+
+The icon wears a butler's jacket: a white wing collar and a bow tie of atlas, the ikat silk of
+Uzbekistan. It is a small 3D scene in `branding/render-icon.py`, rendered with Blender's Python
+package; `branding/icon-monochrome.svg` is the one-color version for Android's themed icons. After
+changing either, render the adaptive icon's layers into `app/src/main/res/mipmap-*`, and
+`branding/icon.png`, with:
+
+```powershell
+uv run branding/render-icon.py
+```
+
+The first run downloads Blender's package (340 MB); after that it takes about a minute on an NVIDIA
+card, longer on the CPU. The application id stays `com.azizjon.notes`, so the new name in 2.16
+changed only what people see: the update installs over the old app and keeps its notes and settings.
 
 ## Voice notes
 
@@ -349,13 +369,13 @@ keeps and what leaves the phone is in [PRIVACY.md](PRIVACY.md).
 
 ### Moving from Network App
 
-Once, in this order:
+Once, in this order (Network App calls Butler by its earlier name, Notes):
 
-1. Update Notes to 2.5 and Network App to 0.21 or later.
+1. Update Butler to 2.5 or later, and Network App to 0.21 or later.
 2. In Network App, send or discard any drafts from your PC still waiting on its Assistant tab, then
-   tap **Move to Notes**. It gives everything to Notes on the phone, app to app: every person and
-   record, and the reports (each app first checks the other's signing key; Notes leaves aside the
-   check-in's answers it also sends, since 2.14 has no check-in). Notes takes them only while its
+   tap **Move to Notes**. It gives everything to Butler on the phone, app to app: every person and
+   record, and the reports (each app first checks the other's signing key; Butler leaves aside the
+   check-in's answers it also sends, since 2.14 has no check-in). Butler takes them only while its
    People is empty, and saves the `people/` folder at once. Network App then saves nothing more.
 
 ## Deletion and recovery

@@ -698,7 +698,7 @@ private fun NotificationsCard(context: Context, onChanged: () -> Unit) {
     }
     InfoCard(
         title = "Turn on notifications",
-        text = "Notes reminds you at 8:00 of what is due, and at 20:00 the evening before an event. It needs " +
+        text = "Butler reminds you at 8:00 of what is due, and at 20:00 the evening before an event. It needs " +
             "your permission to show notifications.",
     ) {
         OutlinedButton(onClick = {

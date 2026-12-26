@@ -73,7 +73,7 @@ object ReminderEdits {
      * session to put where it belongs (`reminders/README.md`, "Rules for Claude sessions on the PC").
      */
     fun inboxEntry(at: LocalDateTime, question: String, answer: String): String =
-        "- ${at.format(STAMP)} (answered in the Notes app) \"$question\" ${answer.trim().split(SPACES).joinToString(" ")}"
+        "- ${at.format(STAMP)} (answered in Butler) \"$question\" ${answer.trim().split(SPACES).joinToString(" ")}"
 
     /** [inbox] (null when the file does not exist yet) with [entry] added at its end. */
     fun appendToInbox(inbox: String?, entry: String): String {

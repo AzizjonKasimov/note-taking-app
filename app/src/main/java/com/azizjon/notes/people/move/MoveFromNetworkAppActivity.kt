@@ -26,7 +26,7 @@ class MoveFromNetworkAppActivity : ComponentActivity() {
             caller == MoveFromNetworkApp.NETWORK_APP_PACKAGE &&
             MoveFromNetworkApp.signedBy(packageManager, caller, MoveFromNetworkApp.networkAppCerts)
         if (!trusted || address == null) {
-            finishWith(error = "Notes takes people only from your own Network App.")
+            finishWith(error = "Butler takes people only from your own Network App.")
             return
         }
         val people = (application as NotesApplication).people
@@ -55,7 +55,7 @@ class MoveFromNetworkAppActivity : ComponentActivity() {
                 move.payload.snapshot.people.size
             }
             moved.onSuccess { count ->
-                Toast.makeText(this@MoveFromNetworkAppActivity, "$count people moved from Network App into Notes", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MoveFromNetworkAppActivity, "$count people moved from Network App into Butler", Toast.LENGTH_LONG).show()
                 setResult(RESULT_OK, Intent().putExtra(MoveFromNetworkApp.EXTRA_PEOPLE, count))
                 finish()
             }.onFailure { error ->

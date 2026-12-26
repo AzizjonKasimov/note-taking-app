@@ -34,7 +34,7 @@ class Reminders(
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
-     * Whether the 08:00 and 20:00 reminders are on. Notes debug stays on the user's phone beside the
+     * Whether the 08:00 and 20:00 reminders are on. Butler debug stays on the user's phone beside the
      * released app (the user's choice, 2026-11-26), so its reminders start off, or each would come twice.
      */
     var enabled: Boolean

@@ -60,7 +60,7 @@ fun rememberMicStarter(onGranted: () -> Unit): () -> Unit {
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
             granted()
         } else {
-            Toast.makeText(context, "Notes needs the microphone for voice notes.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Butler needs the microphone for voice notes.", Toast.LENGTH_LONG).show()
         }
     }
     return remember(launcher) {
@@ -166,7 +166,7 @@ private fun ModelContent(model: ModelState, onDownload: () -> Unit, onClose: () 
     when (model) {
         ModelState.Missing, is ModelState.Failed -> {
             Text(
-                "Notes turns speech into text on your phone, with no internet. First it needs a one-time " +
+                "Butler turns speech into text on your phone, with no internet. First it needs a one-time " +
                     "download of the speech model (${megabytes(SpeechModel.totalBytes)}). It downloads over Wi-Fi.",
             )
             if (model is ModelState.Failed) Text(model.message, color = MaterialTheme.colorScheme.error)
@@ -185,7 +185,7 @@ private fun ModelContent(model: ModelState, onDownload: () -> Unit, onClose: () 
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "You can keep using Notes; the download goes on in the background.",
+                "You can keep using Butler; the download goes on in the background.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -113,7 +113,7 @@ object PeopleFiles {
 
     private fun require(json: JSONObject, format: String, path: String) {
         if (json.optString("format") != format || json.optInt("version") != PeopleMerge.VERSION) {
-            throw PeopleDataException("$path was written by a Notes that this one does not know.")
+            throw PeopleDataException("$path was written by a version of Butler that this one does not know.")
         }
     }
 }

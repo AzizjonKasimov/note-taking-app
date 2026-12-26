@@ -44,7 +44,7 @@ object ReminderNotifications {
         manager.createNotificationChannel(channel)
     }
 
-    /** Whether Notes may show notifications (Android 13 and later ask the user once). */
+    /** Whether Butler may show notifications (Android 13 and later ask the user once). */
     fun canPost(context: Context): Boolean {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

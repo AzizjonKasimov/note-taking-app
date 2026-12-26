@@ -67,7 +67,7 @@ object GitHubAccess {
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            connection.setRequestProperty("User-Agent", "Notes-Android")
+            connection.setRequestProperty("User-Agent", "Butler-Android")
             val code = connection.responseCode
             if (code == 401 || code == 403) throw TokenRejected()
             if (code !in 200..299) throw IOException("GitHub answered $code for $url")
