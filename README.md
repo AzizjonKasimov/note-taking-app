@@ -197,7 +197,8 @@ list's rules an `open:` line is one more of the event's `key: value` lines, so t
 keeps it in place and moves it to `reminders/past.md` with its event (`ReminderPlanTest`).
 
 At 8:00 a notification lists what is due, with the people to [keep in touch](#keep-in-touch) with
-after it, and at 20:00 the evening before an event another lists what to prepare; tapping either opens Today. They come from exact alarms, set again after a restart
+after it, and at 20:00 the evening before an event another lists what to prepare; tapping either opens Today. Both arrive quietly: they wait in the
+notification list, with no sound, vibration, or pop-up. They come from exact alarms, set again after a restart
 or a change of the clock, and a reminder missed while the phone was off comes when it starts, until
 noon (morning) or 23:00 (evening). Once a day, after taking in GitHub's changes, the app also keeps
 the list up: it adds the steps of an event's checklist (`reminders/checklists/<name>.md`), adds the

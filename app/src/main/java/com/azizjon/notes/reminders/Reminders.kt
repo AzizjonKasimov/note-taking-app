@@ -203,7 +203,7 @@ class Reminders(
     fun schedule() = ReminderAlarms.schedule(context, enabled && life.isCloned())
 
     /** The 08:00 reminder: what is due today. False when there is nothing to tell, or it cannot show. */
-    suspend fun postMorning(today: LocalDate = LocalDate.now(), alert: Boolean = true): Boolean {
+    suspend fun postMorning(today: LocalDate = LocalDate.now()): Boolean {
         val text = life.read(UPCOMING) ?: return false
         // People's part must never cost the list's reminder.
         val people = try {
@@ -213,13 +213,13 @@ class Reminders(
         } catch (failure: Exception) {
             null
         }
-        return ReminderNotifications.morning(context, ReminderPlan.parseUpcoming(text), today, warnings, alert, people)
+        return ReminderNotifications.morning(context, ReminderPlan.parseUpcoming(text), today, warnings, people)
     }
 
     /** The 20:00 reminder: what to prepare for tomorrow's events. False when none is on tomorrow. */
-    suspend fun postEvening(today: LocalDate = LocalDate.now(), alert: Boolean = true): Boolean {
+    suspend fun postEvening(today: LocalDate = LocalDate.now()): Boolean {
         val text = life.read(UPCOMING) ?: return false
-        return ReminderNotifications.evening(context, ReminderPlan.parseUpcoming(text), today, alert)
+        return ReminderNotifications.evening(context, ReminderPlan.parseUpcoming(text), today)
     }
 
     /**
@@ -243,11 +243,11 @@ class Reminders(
         }
     }
 
-    /** Brings the reminders still showing up to date with the list, without a sound. */
+    /** Brings the reminders still showing up to date with the list. */
     suspend fun refreshShown() {
         val today = LocalDate.now()
-        if (ReminderNotifications.isShowing(context, ReminderNotifications.MORNING_ID)) postMorning(today, alert = false)
-        if (ReminderNotifications.isShowing(context, ReminderNotifications.EVENING_ID)) postEvening(today, alert = false)
+        if (ReminderNotifications.isShowing(context, ReminderNotifications.MORNING_ID)) postMorning(today)
+        if (ReminderNotifications.isShowing(context, ReminderNotifications.EVENING_ID)) postEvening(today)
     }
 
     private fun sentOn(key: String): LocalDate? = prefs.getString(key, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

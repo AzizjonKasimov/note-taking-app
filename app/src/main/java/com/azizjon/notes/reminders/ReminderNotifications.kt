@@ -19,11 +19,15 @@ import java.time.LocalDate
 
 /**
  * The morning and evening reminders: one notification each, listing what the bot's message would
- * have (the same text, from [ReminderPlan]), which opens the Today screen when tapped. The way the
+ * have (the same text, from [ReminderPlan]), which opens the Today screen when tapped. They arrive
+ * quietly (2.15): they wait in the notification list, with no sound, vibration, or pop-up. The way the
  * channel and permission are handled comes from OneShot Reminder.
  */
 object ReminderNotifications {
-    private const val CHANNEL_ID = "reminders"
+    private const val CHANNEL_ID = "reminders_quiet"
+
+    /** Until 2.14, with a sound and a pop-up. Android keeps a channel's level, so the quiet one is new. */
+    private const val OLD_CHANNEL_ID = "reminders"
     private const val TAG = "reminders"
     const val MORNING_ID = 1
     const val EVENING_ID = 2
@@ -31,11 +35,13 @@ object ReminderNotifications {
     private val NUMBER = Regex("""^\d+\. """)
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        val channel = NotificationChannel(CHANNEL_ID, "Reminders", NotificationManager.IMPORTANCE_LOW).apply {
             description = "What is due each morning at 8:00, and what to prepare the evening before an event."
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.deleteNotificationChannel(OLD_CHANNEL_ID)
+        manager.createNotificationChannel(channel)
     }
 
     /** Whether Notes may show notifications (Android 13 and later ask the user once). */
@@ -66,7 +72,6 @@ object ReminderNotifications {
         up: Upcoming,
         today: LocalDate,
         warnings: List<String>,
-        alert: Boolean,
         keepInTouch: KeepInTouchDue? = null,
     ): Boolean {
         val d = ReminderPlan.digest(up, today)
@@ -94,11 +99,11 @@ object ReminderNotifications {
             d.questions.size.takeIf { it > 0 }?.let { if (it == 1) "1 question" else "$it questions" },
             people?.count?.let { "$it to keep in touch with" },
         ).joinToString(" · ")
-        return post(context, MORNING_ID, "Today, ${ReminderPlan.fmtDay(today)}", summary, bullets(body), alert)
+        return post(context, MORNING_ID, "Today, ${ReminderPlan.fmtDay(today)}", summary, bullets(body))
     }
 
     /** What to prepare for tomorrow's events; nothing when none is on tomorrow. */
-    fun evening(context: Context, up: Upcoming, today: LocalDate, alert: Boolean): Boolean {
+    fun evening(context: Context, up: Upcoming, today: LocalDate): Boolean {
         val text = ReminderPlan.eveningMessage(up, today, hint = null)
         if (text == null) {
             cancel(context, EVENING_ID)
@@ -107,14 +112,14 @@ object ReminderNotifications {
         val lines = text.lines()
         val body = lines.drop(1)
         val summary = body.firstOrNull { it.startsWith("Where: ") } ?: "What to prepare"
-        return post(context, EVENING_ID, lines.first(), summary, bullets(body), alert)
+        return post(context, EVENING_ID, lines.first(), summary, bullets(body))
     }
 
     /** The bot numbered items for replies; here they are bullets. */
     private fun bullets(lines: List<String>): String = lines.joinToString("\n") { it.replace(NUMBER, "• ") }
 
     @SuppressLint("MissingPermission")
-    private fun post(context: Context, id: Int, title: String, summary: String, body: String, alert: Boolean): Boolean {
+    private fun post(context: Context, id: Int, title: String, summary: String, body: String): Boolean {
         createChannel(context)
         if (!canPost(context)) return false
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -126,7 +131,7 @@ object ReminderNotifications {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setSilent(!alert)
+            .setSilent(true)
             .build()
         return try {
             NotificationManagerCompat.from(context).notify(TAG, id, notification)
