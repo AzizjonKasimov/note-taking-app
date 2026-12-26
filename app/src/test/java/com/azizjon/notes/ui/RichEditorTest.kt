@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.mohamedrejeb.richeditor.model.RichTextState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Random
 
@@ -126,6 +127,24 @@ class RichEditorTest {
                 }
                 assertEquals("note $i, step $step, $what: the saved words", words(state), savedWords(state))
             }
+        }
+    }
+
+    /** The clipboard itself is RichEditorCutTest's, on a device. */
+    @Test
+    fun aCutHasTheWordsThatWereSelected() {
+        val note = "alpha **bravo** charlie delta\n\n- one\n- two\n- three\n\nThe end"
+        // The words as the screen shows them, and as a copy of them gives them.
+        val cuts = listOf("bravo" to "bravo", "charlie delta" to "charlie delta", "two • three" to "• two\n• three", "The end" to "The end")
+        for ((shown, copied) in cuts) {
+            val state = RichTextState().apply { setMarkdown(note) }
+            val at = state.text.indexOf(shown)
+            state.selection = TextRange(at, at + shown.length)
+            val selected = SelectedWords(state).apply { keep(state.annotatedString, state.selection) }
+            assertNull("the words are still there: a copy", selected.wordsIfCut())
+            state.field(state.text.removeRange(at, at + shown.length), at)
+            assertEquals(copied, selected.wordsIfCut()?.text)
+            if (shown == "bravo") assertEquals("<p><b>bravo</b></p>", selected.wordsIfCut()?.html)
         }
     }
 

@@ -225,6 +225,8 @@ dependencies {
     implementation(files(sherpaOnnxAar).builtBy(fetchSherpaOnnx))
 
     debugImplementation(libs.androidx.ui.tooling)
+    // The empty screen that device tests of a single piece of the app draw on.
+    debugImplementation(libs.androidx.ui.test.manifest)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
@@ -233,4 +235,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
 }

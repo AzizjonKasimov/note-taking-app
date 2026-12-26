@@ -235,6 +235,18 @@ them the repo's folder; it only reads:
 shows of it. Run it, and `*RichEditorTest`, which types into the rich editor, after each update of the
 rich text library (`richeditorCompose` in `gradle/libs.versions.toml`): an earlier version wrote the
 number of the next item over the words of a long numbered list, and lost letters while typing.
+`RichEditorCutTest` cuts, copies, and pastes in that editor on a device or an emulator, as the library
+still puts the wrong words on the clipboard by itself when some are cut (`ui/RichEditorCut.kt`):
+
+```powershell
+.\gradlew.bat assembleDebug assembleDebugAndroidTest
+adb -s emulator-5554 install -r app\build\outputs\apk\debug\app-debug.apk
+adb -s emulator-5554 install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+adb -s emulator-5554 shell am instrument -w -e class com.azizjon.notes.ui.RichEditorCutTest com.azizjon.notes.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+(Gradle's `connectedAndroidTest` runs on every connected device and removes the app from each one
+afterwards, with its data: don't use it while a phone is connected.)
 
 ## Today and reminders
 

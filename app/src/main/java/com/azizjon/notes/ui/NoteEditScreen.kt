@@ -452,12 +452,14 @@ fun NoteEditScreen(
                     .padding(top = 8.dp)
                     .onFocusChanged { if (it.isFocused) cursorPlaced = true }
                 if (rich) {
-                    BasicRichTextEditor(
-                        state = richState,
-                        readOnly = finishing,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        modifier = bodyModifier,
-                    )
+                    RichEditorCut(richState) {
+                        BasicRichTextEditor(
+                            state = richState,
+                            readOnly = finishing,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            modifier = bodyModifier,
+                        )
+                    }
                 } else {
                     BasicTextField(
                         value = body,
