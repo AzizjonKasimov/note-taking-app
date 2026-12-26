@@ -230,6 +230,11 @@ them the repo's folder; it only reads:
 .\gradlew.bat testDebugUnitTest --tests *ReadViewLinksTest "-Plinks.census=<folder>"
 ```
 
+`*ReadViewTextTest` with the same folder compares every note, word for word, with what the read view
+shows of it. Run it, and `*RichEditorTest`, which types into the rich editor, after each update of the
+rich text library (`richeditorCompose` in `gradle/libs.versions.toml`): an earlier version wrote the
+number of the next item over the words of a long numbered list, and lost letters while typing.
+
 ## Today and reminders
 
 If the repo has a reminder list, `reminders/upcoming.md` (dated events with their tasks, follow-ups,

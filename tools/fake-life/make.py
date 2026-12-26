@@ -7,8 +7,10 @@ assistant reads them), and nine made-up people at different points of keeping in
 today: the user's own profile, an archived person, one never reminded about, one put off for five
 days, one every month and late, one with no talk saved, and old and recent talks. A "Certificates"
 notebook holds every kind of link a note can have, and the files they lead to (PDFs, a picture, a
-table), so links, the folder screen, and opening, saving, and sharing a file can be tried. Serve it
-with the sync test server:
+table), so links, the folder screen, and opening, saving, and sharing a file can be tried. A "Lists"
+notebook holds numbered lists past ten items and inside other lists, a short note that rich editing
+takes, and a note that names the marks of a clash without holding one. Serve it with the sync test
+server:
 
     python -I tools/fake-life/make.py <new folder> --rules <a repo with ASSISTANT.md>
     git clone --bare <new folder> <root>/life.git
@@ -73,6 +75,7 @@ def main() -> None:
     write(args.folder, "people/README.md", "# Made-up people for trying People on an emulator\n")
 
     files(args.folder)
+    lists(args.folder)
 
     ids = {"note": 100, "need": 200, "work": 300}
     for pid, name, added, notes, needs, work, extra in PEOPLE:
@@ -119,6 +122,47 @@ def files(root: str) -> None:
         write_bytes(root, rel, pdf(line))
     write_bytes(root, "certificates/forms/language-test-2026-covered.png", png(320, 200))
 
+
+def lists(root: str) -> None:
+    """The "Lists" notebook: what the rich text library once showed or edited wrong."""
+    os.makedirs(os.path.join(root, "lists"))
+    write(root, "lists/README.md", LISTS)
+    write(root, "lists/packing.md", "# Packing\n\nFor the trip\n\n- tent\n- lamp\n\nAsk Dana for the keys\n")
+    write(root, "lists/two-versions.md", "# Two versions\n\nWhen the phone and the PC change the same line, both versions stay between\n"
+          "`<<<<<<< phone` and `>>>>>>> PC`. This note only says so.\n")
+
+
+THINGS = ("apples bread carrots dates eggs flour grapes honey icing jam kiwis lemons mangoes nuts").split()
+
+LISTS = """# Lists
+
+## Shopping, 14 things
+
+""" + "\n".join(f"{n}. {thing}" for n, thing in enumerate(THINGS, start=1)) + """
+
+## Lists inside a list
+
+1. Fruit
+   1. apples
+   2. pears
+   3. plums
+   4. figs
+2. Bread
+
+## Text between the items
+
+1. Mix the flour
+
+   It should be smooth.
+
+2. Bake it
+3. Eat it
+
+## Other
+
+The club started in
+2025. It has reached **~30 members, and wants ~50** by summer.
+"""
 
 CERTIFICATES = """# Certificates
 

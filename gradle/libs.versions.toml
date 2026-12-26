@@ -13,7 +13,13 @@ junit = "4.13.2"
 orgJson = "20250517"
 androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
-richeditorCompose = "1.0.0-rc14"
+# Rich text in notes. 1.0.0-rc14 garbled numbered lists past item 10 and lost letters while typing; 1.2.0 and
+# later need Compose 1.12. RichEditorTest and ReadViewTextTest check a new version.
+richeditorCompose = "1.1.0"
+# Held where they were when the library began to ask for newer ones: its Markdown reader, since with 0.7.8 the
+# words between two "~" in bold text are lost, and Material 3, so a text library does not change every screen.
+jetbrainsMarkdown = { strictly = "0.7.3" }
+material3 = { strictly = "1.5.0-alpha08" }
 exifInterface = "1.4.2"
 # Git on the phone. 5.13 is the last JGit line that runs on API 26: 6.3 and later call Java APIs that need API 33.
 jgit = "5.13.5.202508271544-r"
@@ -35,7 +41,7 @@ androidx-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
-androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
 androidx-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
@@ -51,6 +57,7 @@ androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 richeditor-compose = { group = "com.mohamedrejeb.richeditor", name = "richeditor-compose", version.ref = "richeditorCompose" }
+jetbrains-markdown = { group = "org.jetbrains", name = "markdown", version.ref = "jetbrainsMarkdown" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

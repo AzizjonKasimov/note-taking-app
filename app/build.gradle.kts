@@ -75,7 +75,8 @@ android {
         unitTests.all { test ->
             // A longer clash run: gradlew testDebugUnitTest -Pclash.seeds=500 -Pclash.rounds=300
             // The reminder port against plan.py on a real list: -Preminders.parity=<parity.py's folder>
-            // Where every link in a real repo's notes leads: --tests *ReadViewLinksTest -Plinks.census=<repo>
+            // Where every link in a real repo's notes leads, and whether every word of them shows:
+            // --tests *ReadView* -Plinks.census=<repo>
             // The assistant against the real AI gateway, on a throwaway copy of a repo, through bwenv:
             // bwenv .\gradlew.bat testDebugUnitTest --tests *AssistantLiveTest -Passistant.live=<repo>
             for (name in listOf("clash.seeds", "clash.rounds", "clash.from", "reminders.parity", "links.census", "assistant.live", "assistant.messages", "assistant.model", "assistant.effort")) {
@@ -211,6 +212,7 @@ dependencies {
     implementation(libs.androidx.material.icons.core)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.richeditor.compose)
+    constraints { implementation(libs.jetbrains.markdown) }
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

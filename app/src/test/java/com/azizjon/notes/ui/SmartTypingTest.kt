@@ -114,6 +114,18 @@ class SmartTypingTest {
     }
 
     @Test
+    fun `a pasted long or nested list keeps its words`() {
+        val long = (1..14).joinToString("\n") { "$it. thing number $it" }
+        val nested = "- fruit\n    1. apple\n    2. pear\n    3. plum\n    4. fig\n- bread"
+        for (list in listOf(long, nested)) {
+            val state = RichTextState()
+            state.addTextAfterSelection(list)
+            applyMarkdownPaste(state, DetectedMarkdownPaste(TextRange.Zero, list, list))
+            assertEquals(list, state.toMarkdown())
+        }
+    }
+
+    @Test
     fun `formats inline markdown without disturbing surrounding text`() {
         val state = RichTextState()
         state.setMarkdown("Before after")
