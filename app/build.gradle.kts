@@ -75,9 +75,10 @@ android {
         unitTests.all { test ->
             // A longer clash run: gradlew testDebugUnitTest -Pclash.seeds=500 -Pclash.rounds=300
             // The reminder port against plan.py on a real list: -Preminders.parity=<parity.py's folder>
+            // Where every link in a real repo's notes leads: --tests *ReadViewLinksTest -Plinks.census=<repo>
             // The assistant against the real AI gateway, on a throwaway copy of a repo, through bwenv:
             // bwenv .\gradlew.bat testDebugUnitTest --tests *AssistantLiveTest -Passistant.live=<repo>
-            for (name in listOf("clash.seeds", "clash.rounds", "clash.from", "reminders.parity", "assistant.live", "assistant.messages", "assistant.model", "assistant.effort")) {
+            for (name in listOf("clash.seeds", "clash.rounds", "clash.from", "reminders.parity", "links.census", "assistant.live", "assistant.messages", "assistant.model", "assistant.effort")) {
                 project.findProperty(name)?.let { test.systemProperty(name, it) }
             }
             if (project.findProperty("assistant.live") != null) {

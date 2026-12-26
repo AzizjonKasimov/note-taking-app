@@ -22,9 +22,14 @@ import com.azizjon.notes.life.Connection
 import com.azizjon.notes.life.FolderAppearanceStore
 import com.azizjon.notes.life.LifeRepository
 import com.azizjon.notes.life.NoteEntry
+import com.azizjon.notes.life.RepoFile
+import com.azizjon.notes.life.RepoFolder
+import com.azizjon.notes.life.RepoItem
+import com.azizjon.notes.life.RepoLinks
 import com.azizjon.notes.life.SyncStatus
 import com.azizjon.notes.life.TrashEntry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** A top-level folder of the repo, shown as a notebook. */
 data class FolderItem(val path: String, val notebook: Notebook, val count: Int)
@@ -48,6 +54,9 @@ sealed interface AppStartupState {
     data object NoteList : AppStartupState
     data class ResumeEditor(val path: String, val isNew: Boolean) : AppStartupState
 }
+
+/** The notes on screen, newest first, and the other files that the search [query] finds, best first. */
+data class NotesShown(val query: String, val notes: List<NoteEntry>, val files: List<RepoFile>)
 
 /** Text the open editor should take in, because a sync or a merge changed the note under it. */
 data class EditorTakeIn(val forText: String, val diskText: String)
@@ -91,15 +100,20 @@ class NotesViewModel(
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** The notes of the chosen folder that match the search; null while the list is first read. */
-    val notes: StateFlow<List<NoteEntry>?> =
-        combine(life.notes, _selectedFolder, _query) { all, folder, q ->
+    /** The notes and files of the chosen folder that match the search; null while the list is first read. */
+    val shown: StateFlow<NotesShown?> =
+        combine(life.notes, life.otherFiles, _selectedFolder, _query) { all, files, folder, q ->
+            if (all == null) return@combine null
             val needle = q.trim()
-            all?.filter { note ->
-                (folder == null || note.folder == folder) &&
-                    (needle.isEmpty() || note.title.contains(needle, ignoreCase = true) ||
-                        note.text.contains(needle, ignoreCase = true))
-            }
+            NotesShown(
+                query = needle,
+                notes = all.filter { note ->
+                    (folder == null || note.folder == folder) &&
+                        (needle.isEmpty() || note.title.contains(needle, ignoreCase = true) ||
+                            note.text.contains(needle, ignoreCase = true))
+                },
+                files = RepoFile.search(files.filter { folder == null || it.path.startsWith("$folder/") }, needle),
+            )
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -166,6 +180,21 @@ class NotesViewModel(
     }
 
     fun consumeMovedAppNotes() = life.consumeMovedAppNotes()
+
+    // ---- Links and files ----
+
+    /** What the phone's copy of the repo has at [path], for a link that leads there. */
+    suspend fun itemAt(path: String): RepoItem = withContext(Dispatchers.IO) { life.itemAt(path) }
+
+    /** [markdown], from the note at [path], as the read view takes it: with its links written out. */
+    suspend fun withLinks(path: String, markdown: String): String = withContext(Dispatchers.IO) {
+        RepoLinks.withLinks(path, markdown) { life.itemAt(it) != RepoItem.NOTHING }
+    }
+
+    /** What the folder at [path] holds, kept up with syncs; null while the list is first read. */
+    fun folder(path: String): Flow<RepoFolder?> =
+        combine(life.notes, life.otherFiles) { notes, files -> notes?.let { RepoFolder.of(path, it, files) } }
+            .flowOn(Dispatchers.Default)
 
     // ---- Editing ----
 

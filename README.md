@@ -16,8 +16,12 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
   links, nested lists, Markdown paste) for notes it can't change by accident
 - A read view made for the phone: a file's front matter is left out, and lines wrapped on a computer
   are joined into their paragraph or list item, so long notes read cleanly on a small screen
+- Links that work on the phone: to another note, a heading, a folder, or a file such as a PDF, also
+  where a note only names the file in code marks (see below)
+- Open, save to Downloads, or share any file in the repo, such as a PDF or a picture
 - Crash-safe local autosave with resumable editing after the app is closed or killed
-- Search across titles and text, newest notes first
+- Search across titles and text, newest notes first, and for other files by the words of their name
+  and folder
 - Visual notebook markers: automatic initials, colored folders, emoji, preset covers, or cropped gallery photos
 - Confirm before deleting a note; a copy waits in Trash on the phone until you restore it or delete it forever
 - Light / dark theme with Android 12+ dynamic color and an in-app theme override
@@ -70,7 +74,7 @@ app/src/sharedTest/          # The clash harness, run on the PC and on a device
 tools/speech-bench/          # Scores speech models on your own recordings (PC)
 tools/sync-test-server/      # A local stand-in for GitHub, for trying sync on an emulator (PC)
 tools/fake-gateway/          # A local stand-in for the AI gateway, for trying the assistant box on an emulator (PC)
-tools/fake-life/             # A made-up notes repo with made-up people, for trying People and keep in touch on an emulator (PC)
+tools/fake-life/             # A made-up notes repo with made-up people, links, and files, for trying the app on an emulator (PC)
 scripts/                     # People on the PC: lookups, drafts for the phone, the live test
 branding/                    # The app icon and the script that renders it (see App icon)
 ```
@@ -190,6 +194,39 @@ To try sync on an emulator without GitHub, serve a bare copy of a repo with
 `tools/sync-test-server/serve.py` (git's http-backend behind a made-up token) and connect the debug
 app to `http://10.0.2.2:8765/<name>.git`; only debug builds may use plain HTTP, and only to 10.0.2.2.
 
+## Links and files
+
+Links in the read view open where they lead. Files written on a computer link to each other the way
+GitHub and the editors there read them, by a path from the note's own folder (`../places/cafes.md`)
+or from the repo's top (`/places/cafes.md`):
+
+- A link to a note opens it, at a heading if the link names one (`plan.md#next-steps`), and Back
+  returns to the same place in the note you came from.
+- A link to a folder lists what is in it, and a link to a [phone guide](#phone-guides) opens the guide.
+- A link to any other file, such as a PDF or a picture, offers to **open** it in another app, **save**
+  it to the phone's Downloads, or **share** it.
+- A web address opens in the browser. A link that leads nowhere says so.
+
+A file or folder that a note only names in code marks (`` `forms/test.pdf` ``) is a link too when the
+repo has it, and so are a bare address (`<https://example.com>`) and a picture, which the rich text
+view would leave out. This is only what the read view shows (`life/RepoLinks.kt`); the note's file
+never changes.
+
+Search finds those other files as well, by the words of their name and folder: "language certificate"
+finds `career/certificates/language-test.pdf`. They come above the notes. People's records in
+`people/` are left out.
+
+Another app gets a copy of the file, never the repo itself. A copy to open or share stays in the app's
+cache for a day; a saved one is an ordinary file in Downloads, where other apps may read it. (Android
+8 and 9 let an app into Downloads only with a permission, so there Save asks where to put the file.)
+
+To see where every link in a repo's notes leads, and which lead nowhere, give the test that checks
+them the repo's folder; it only reads:
+
+```powershell
+.\gradlew.bat testDebugUnitTest --tests *ReadViewLinksTest "-Plinks.census=<folder>"
+```
+
 ## Today and reminders
 
 If the repo has a reminder list, `reminders/upcoming.md` (dated events with their tasks, follow-ups,
@@ -241,7 +278,8 @@ A notebook can hold phone pages: self-contained HTML files in a folder named `gu
 `cooking/guides/bulgogi.html`, a cooking guide with an ingredient checklist, a picture for each step,
 and timer buttons. The list shows them beside the notes (📱, "Guide"), named by their first heading
 and found by search, and they open in the guide viewer, never in the editor. Other HTML files in the
-repo, which need pictures or styles beside them, stay out of the list.
+repo, which need pictures or styles beside them, stay out of the list; they are [files](#links-and-files)
+like any other.
 
 The viewer shows the page as it is, in a WebView that reaches nothing but the page: no network (any
 other address gets an empty "403"), no files, no links to follow, no camera, microphone, or
@@ -434,5 +472,5 @@ with a signature mismatch.
 
 ## Status
 
-- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list with files at hand for events, phone guides with timers, the "tell me anything" assistant, and People with keep-in-touch reminders
-- Backlog: tags, pinning, share/export
+- Working: notes in your GitHub repo with sync and clash handling, Markdown and rich editing, nested lists, automatic Markdown paste, crash-safe autosave/editor resume, links between notes and files, opening, saving, and sharing files, search, visual notebook markers, recoverable Trash, themes, in-app auto-update, voice notes, Today and reminders from the repo's list with files at hand for events, phone guides with timers, the "tell me anything" assistant, and People with keep-in-touch reminders
+- Backlog: tags, pinning, sharing a note's text

@@ -109,6 +109,10 @@ class LifeRepository(
     private val _notes = MutableStateFlow<List<NoteEntry>?>(null)
     val notes: StateFlow<List<NoteEntry>?> = _notes.asStateFlow()
 
+    /** Every other file, such as a PDF or a picture, for search and folders. Only a sync changes them. */
+    private val _otherFiles = MutableStateFlow<List<RepoFile>>(emptyList())
+    val otherFiles: StateFlow<List<RepoFile>> = _otherFiles.asStateFlow()
+
     private val _sync = MutableStateFlow(SyncStatus(lastSyncAt = settings.lastSyncAt, error = settings.lastSyncError))
     val sync: StateFlow<SyncStatus> = _sync.asStateFlow()
 
@@ -237,6 +241,7 @@ class LifeRepository(
         localEdits.clear()
         SyncWorker.cancelAll(context)
         _notes.value = null
+        _otherFiles.value = emptyList()
         _sync.value = SyncStatus()
         _connection.value = Connection.Off
     }
@@ -276,6 +281,12 @@ class LifeRepository(
     // ---- Notes ----
 
     suspend fun read(path: String): String? = locked { files.read(path) }
+
+    /**
+     * What the phone's copy has at [path], for links. It does not wait for a sync's local steps, as the
+     * other reads do: a file that one is rewriting was there before and is there after.
+     */
+    fun itemAt(path: String): RepoItem = files.itemAt(path)
 
     /** Saves an open editor's text; see [NoteFiles.writeFromEditor]. */
     suspend fun writeFromEditor(path: String, text: String, base: String?): EditorWrite {
@@ -458,6 +469,10 @@ class LifeRepository(
         val list = withContext(Dispatchers.IO) {
             times = treeLock.withLock {
                 runCatching { Git.open(workDir).use { changeTimes.update(it.repository) } }.getOrDefault(times)
+            }
+            _otherFiles.value = files.listOthers().map { path ->
+                val f = files.file(path)
+                RepoFile(path, size = f.length(), changedAt = times[path] ?: f.lastModified())
             }
             (files.listMarkdown() + files.listPages()).mapNotNull { entryFor(it) }
         }

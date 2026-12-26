@@ -1,5 +1,6 @@
 package com.azizjon.notes.life
 
+import com.azizjon.notes.people.life.PeopleFiles
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -33,6 +34,20 @@ class NoteFiles(val root: File) {
     }
 
     fun exists(path: String): Boolean = file(path).isFile
+
+    /** What there is at [path], for a link that leads there; "" is the repo's top. */
+    fun itemAt(path: String): RepoItem {
+        if (path.isEmpty()) return RepoItem.FOLDER
+        if (!isSafePath(path)) return RepoItem.NOTHING
+        val f = File(root, path)
+        return when {
+            f.isDirectory -> RepoItem.FOLDER
+            !f.isFile -> RepoItem.NOTHING
+            path.endsWith(".md", ignoreCase = true) -> RepoItem.NOTE
+            Pages.isListed(path) -> RepoItem.PAGE
+            else -> RepoItem.FILE
+        }
+    }
 
     fun read(path: String): String? {
         val f = file(path)
@@ -103,6 +118,14 @@ class NoteFiles(val root: File) {
 
     /** Every phone page the notes list shows ([Pages.isListed]), such as the cooking guides. */
     fun listPages(): List<String> = listFiles { Pages.isListed(it) }
+
+    /**
+     * Every other file, such as a PDF or a picture. People's records are left out: they are data, which
+     * the People tab shows.
+     */
+    fun listOthers(): List<String> = listFiles {
+        !it.endsWith(".md", ignoreCase = true) && !Pages.isListed(it) && !it.startsWith("${PeopleFiles.FOLDER}/")
+    }
 
     /** The paths of the files that [keep] takes, skipping `.git` and other hidden folders. */
     private fun listFiles(keep: (String) -> Boolean): List<String> {

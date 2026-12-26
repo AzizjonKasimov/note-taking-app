@@ -37,6 +37,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -72,11 +73,12 @@ fun NotesListScreen(
     onAddNote: () -> Unit,
     onAddVoiceNote: () -> Unit,
     onOpenNote: (String) -> Unit,
+    onOpenFile: (String) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
 ) {
-    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val shown by viewModel.shown.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
@@ -89,9 +91,19 @@ fun NotesListScreen(
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     // A note changed or added elsewhere sorts to the top; keep the top in view when it was.
-    val firstPath = notes?.firstOrNull()?.path
+    val firstPath = shown?.notes?.firstOrNull()?.path
     LaunchedEffect(firstPath) {
         if (listState.firstVisibleItemIndex <= 3) listState.scrollToItem(0)
+    }
+    // A new search starts at its top, where the files it finds are; coming back to one keeps its place.
+    val shownQuery = shown?.query
+    var atTopFor by rememberSaveable { mutableStateOf("") }
+    var allFiles by rememberSaveable(shownQuery) { mutableStateOf(false) }
+    LaunchedEffect(shownQuery) {
+        if (shownQuery != null && shownQuery != atTopFor) {
+            listState.scrollToItem(0)
+            atTopFor = shownQuery
+        }
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -204,18 +216,35 @@ fun NotesListScreen(
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 sync.error?.let { SyncErrorBanner(it, onOpenSettings) }
-                val list = notes
+                val list = shown?.notes
+                val files = shown?.files.orEmpty()
                 when {
                     list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                    list.isEmpty() -> EmptyState(searching = query.isNotBlank(), modifier = Modifier.fillMaxSize())
+                    list.isEmpty() && files.isEmpty() -> EmptyState(searching = query.isNotBlank(), modifier = Modifier.fillMaxSize())
                     else -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (files.isNotEmpty()) {
+                            item(key = "files") { ListHeading("Files") }
+                            items(if (allFiles) files else files.take(FILES_AT_FIRST), key = { "file-${it.path}" }) { file ->
+                                FileRow(
+                                    file = file,
+                                    folder = if (selectedFolder == null) foldersByPath[file.path.substringBefore('/')] else null,
+                                    onClick = { onOpenFile(file.path) },
+                                )
+                            }
+                            if (!allFiles && files.size > FILES_AT_FIRST) {
+                                item(key = "more-files") {
+                                    TextButton(onClick = { allFiles = true }) { Text("Show all ${files.size} files") }
+                                }
+                            }
+                            if (list.isNotEmpty()) item(key = "notes") { ListHeading("Notes") }
+                        }
                         items(list, key = { it.path }) { note ->
                             NoteRow(
                                 note = note,
@@ -273,7 +302,7 @@ private fun SearchField(
             TextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Search notes") },
+                placeholder = { Text("Search notes and files") },
                 singleLine = true,
                 colors = transparentFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
@@ -282,9 +311,20 @@ private fun SearchField(
     )
 }
 
+/** Tells the files a search finds from its notes. */
+@Composable
+private fun ListHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteRow(
+internal fun NoteRow(
     note: NoteEntry,
     folder: FolderItem?,
     onClick: () -> Unit,
@@ -317,28 +357,34 @@ private fun NoteRow(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (folder != null) {
-                    NotebookMarker(folder.notebook, 24.dp)
-                    Spacer(Modifier.size(8.dp))
-                }
-                Text(
-                    text = (if (note.page) "Guide · " else "") + note.path.substringBeforeLast('/', ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                )
-                Text(
-                    text = formatTimestamp(note.changedAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
+            RowPlace(folder, (if (note.page) "Guide · " else "") + note.path.substringBeforeLast('/', ""), note.changedAt)
         }
+    }
+}
+
+/** The last line of a note's or a file's row: its notebook's marker, its folder, and when it changed. */
+@Composable
+internal fun RowPlace(folder: FolderItem?, place: String, changedAt: Long) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (folder != null) {
+            NotebookMarker(folder.notebook, 24.dp)
+            Spacer(Modifier.size(8.dp))
+        }
+        Text(
+            text = place,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+        )
+        Text(
+            text = formatTimestamp(changedAt),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
     }
 }
 
@@ -346,7 +392,7 @@ private fun NoteRow(
 private fun EmptyState(searching: Boolean, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Text(
-            text = if (searching) "No matching notes" else "No notes here yet.\nTap + to write one.",
+            text = if (searching) "No matching notes or files" else "No notes here yet.\nTap + to write one.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -362,6 +408,9 @@ private fun transparentFieldColors() = TextFieldDefaults.colors(
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
 )
+
+/** How many of the files a search finds show before "Show all", so its notes stay near. */
+private const val FILES_AT_FIRST = 3
 
 internal fun formatTimestamp(epochMillis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMillis))

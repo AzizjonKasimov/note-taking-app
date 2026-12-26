@@ -27,6 +27,7 @@ import com.azizjon.notes.data.ActiveEditorSessionStore
 import com.azizjon.notes.data.NotebookImageStore
 import com.azizjon.notes.life.Connection
 import com.azizjon.notes.life.FileEdit
+import com.azizjon.notes.life.FileExport
 import com.azizjon.notes.life.FolderAppearanceStore
 import com.azizjon.notes.life.LifeRepository
 import com.azizjon.notes.life.NoteFiles
@@ -55,6 +56,8 @@ class NotesApplication : Application() {
     val folderAppearance: FolderAppearanceStore by lazy { FolderAppearanceStore(this) }
     /** The notes repo; People's files in it merge record by record in a sync (2.7). */
     val life: LifeRepository by lazy { LifeRepository(this, appScope, PeopleMerge.fileMerger) }
+    /** Opens, saves, and shares the repo's other files, such as a PDF. */
+    val fileExport: FileExport by lazy { FileExport(this, life) }
 
     /** The reminder list's reminders; the 08:00 one also names who to keep in touch with (2.14). */
     val reminders: Reminders by lazy {

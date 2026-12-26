@@ -26,15 +26,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -43,9 +47,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -56,7 +64,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.azizjon.notes.R
 import com.azizjon.notes.data.EditorSnapshot
+import com.azizjon.notes.life.LinkTarget
 import com.azizjon.notes.life.NEW_NOTE_PREFIX
+import com.azizjon.notes.life.RepoLinks
 import com.azizjon.notes.life.TextMerge
 import com.azizjon.notes.life.TitledText
 import com.azizjon.notes.life.joinTitle
@@ -69,6 +79,8 @@ import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.BasicRichText
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -85,6 +97,10 @@ fun NoteEditScreen(
     path: String,
     isNew: Boolean,
     onDone: () -> Unit,
+    /** Opens what a link leads to, outside this note; the text to show instead when it leads nowhere. */
+    onOpenLink: suspend (LinkTarget) -> String?,
+    /** The heading to open the note at, as a link names it. */
+    heading: String? = null,
     startVoice: Boolean = false,
 ) {
     val saveStatus by viewModel.editorSaveStatus.collectAsStateWithLifecycle()
@@ -110,6 +126,13 @@ fun NoteEditScreen(
     var rich by remember(path) { mutableStateOf(false) }
     // The read view's title for a note whose first heading comes after its front matter.
     var readTitle by remember(path) { mutableStateOf("") }
+    // The Markdown the read view is to show, and the one it shows, whose links have been found.
+    var reading by remember(path) { mutableStateOf<String?>(null) }
+    var readingShown by remember(path) { mutableStateOf<String?>(null) }
+    var readLayout by remember(path) { mutableStateOf<TextLayoutResult?>(null) }
+    val readScroll = rememberScrollState()
+    var headingShown by rememberSaveable(path) { mutableStateOf(heading == null) }
+    val snackbar = remember { SnackbarHostState() }
     // Dictation goes where the writer tapped; until then it is added at the end as a new paragraph.
     var cursorPlaced by remember(path) { mutableStateOf(false) }
     val richState = rememberRichTextState()
@@ -135,10 +158,51 @@ fun NoteEditScreen(
      * as the title, whose big text would overlap in the rich text view.
      */
     fun showReading(body: String, hasTitleField: Boolean) {
-        val reading = readingMarkdown(body)
-        val readSplit = if (hasTitleField) null else splitTitle(reading)
+        val markdown = readingMarkdown(body)
+        val readSplit = if (hasTitleField) null else splitTitle(markdown)
         readTitle = readSplit?.title.orEmpty()
-        readState.setMarkdown(readSplit?.body ?: reading)
+        reading = readSplit?.body ?: markdown
+    }
+
+    // Finding the links looks at the phone's files, off the main thread, so it takes a moment.
+    LaunchedEffect(path, reading) {
+        val markdown = reading ?: return@LaunchedEffect
+        readState.setMarkdown(viewModel.withLinks(path, markdown))
+        readingShown = markdown
+    }
+
+    /** Scrolls the read view to the heading a link names; false when the note has none like it. */
+    suspend fun scrollToHeading(name: String): Boolean {
+        val layout = snapshotFlow { readLayout }.filterNotNull().first()
+        val start = if (name.isEmpty()) 0 else headingStart(readState.annotatedString, name) ?: return false
+        readScroll.animateScrollTo(layout.getLineTop(layout.getLineForOffset(start)).toInt())
+        return true
+    }
+
+    LaunchedEffect(path) {
+        if (heading == null || headingShown) return@LaunchedEffect
+        scrollToHeading(heading)
+        headingShown = true
+    }
+
+    val openLink by rememberUpdatedState(onOpenLink)
+    val links = remember(path) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                scope.launch {
+                    val target = RepoLinks.target(path, uri)
+                    val problem = if (target is LinkTarget.SameNote) {
+                        if (scrollToHeading(target.heading)) null else "This note has no heading “${target.heading}”."
+                    } else {
+                        openLink(target)
+                    }
+                    if (problem != null) {
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(problem)
+                    }
+                }
+            }
+        }
     }
 
     /** Puts [text] into the fields, keeping the cursor about where it was. */
@@ -242,6 +306,7 @@ fun NoteEditScreen(
                 } else {
                     // Back in the read view, which still held the text from before the edit.
                     showReading(bodyText(), hasTitleField = titled)
+                    snapshotFlow { readingShown == reading }.first { it }
                     finishing = false
                     editing = false
                 }
@@ -310,13 +375,15 @@ fun NoteEditScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (editing && loaded && rich) {
                 RichTextToolbar(state = richState, modifier = Modifier.imePadding())
             }
         },
     ) { padding ->
-        if (!loaded) {
+        // The read view waits for its text, also when coming back to a note, so it keeps its place in it.
+        if (!loaded || (!editing && readingShown == null)) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -431,15 +498,17 @@ fun NoteEditScreen(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                // Read view: the default platform UriHandler makes links open in the browser.
-                BasicRichText(
-                    state = readState,
-                    style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                )
+                CompositionLocalProvider(LocalUriHandler provides links) {
+                    BasicRichText(
+                        state = readState,
+                        style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        onTextLayout = { readLayout = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(readScroll),
+                    )
+                }
             }
         }
     }
@@ -621,6 +690,10 @@ private fun SaveStatusIndicator(status: EditorSaveStatus, onRetry: () -> Unit) {
         }
     }
 }
+
+/** Where the paragraph that is the heading [name], as a link names it, starts in the read view's [text]. */
+internal fun headingStart(text: AnnotatedString, name: String): Int? =
+    text.paragraphStyles.firstOrNull { RepoLinks.slug(text.text.substring(it.start, it.end)) == name.lowercase() }?.start
 
 /**
  * True when the rich editor gives back exactly this Markdown, so editing the note in it changes
