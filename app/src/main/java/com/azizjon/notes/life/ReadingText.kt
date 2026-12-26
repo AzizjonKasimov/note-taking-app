@@ -2,7 +2,7 @@ package com.azizjon.notes.life
 
 private val FENCE = Regex("""^\s*(```|~~~)""")
 private val HEADING_START = Regex("""^\s{0,3}#{1,6}(\s|$)""")
-private val LIST_START = Regex("""^\s*([-*+]|\d{1,9}[.)])\s""")
+private val LIST_START = Regex("""^(\s*)([-*+]|(\d{1,9})[.)])\s+""")
 private val THEMATIC_BREAK = Regex("""^\s{0,3}([-*_])(\s*\1){2,}\s*$""")
 private val HARD_BREAK = Regex("""( {2,}|\\)$""")
 
@@ -17,10 +17,16 @@ fun readingMarkdown(text: String): String {
     val out = ArrayList<String>()
     var inFence = false
     // Whether the last line given out is text of a paragraph, a list item, or a quote, which a
-    // following plain line continues.
+    // following plain line continues, and how far in that text stands.
     var continues = false
+    var textIndent = 0
     for (line in withoutFrontMatter(text.replace("\r\n", "\n")).split('\n')) {
         val trimmed = line.trimStart()
+        val indent = line.length - trimmed.length
+        // As in Markdown, only a 1 starts a numbered list inside a paragraph: "in" and, on the next
+        // line, "2025. Then" is a sentence.
+        val item = LIST_START.find(line)
+            ?.takeUnless { continues && indent >= textIndent && it.groupValues[3].let { n -> n.isNotEmpty() && n.toInt() != 1 } }
         when {
             FENCE.containsMatchIn(line) -> {
                 inFence = !inFence
@@ -37,14 +43,16 @@ fun readingMarkdown(text: String): String {
                 out += line
                 continues = false
             }
-            LIST_START.containsMatchIn(line) || trimmed.startsWith(">") -> {
+            item != null || trimmed.startsWith(">") -> {
                 out += line
                 continues = true
+                textIndent = item?.value?.length ?: indent
             }
             continues && !HARD_BREAK.containsMatchIn(out.last()) -> out[out.lastIndex] = out.last().trimEnd() + " " + trimmed
             else -> {
                 out += line
                 continues = true
+                textIndent = indent
             }
         }
     }

@@ -68,6 +68,18 @@ Saturday 2:00 PM, at a café. You will talk about the club and the meetup workin
     }
 
     @Test
+    fun aWrappedLineThatStartsWithANumberStaysText() {
+        assertEquals(
+            "- The club grew in 2025. It has 30 members, and gave the test 6 of 10. Then:\n  1. books\n  2. talks\n  12) tea",
+            readingMarkdown("- The club grew in\n  2025. It has 30 members, and gave the test 6 of\n  10. Then:\n  1. books\n  2. talks\n  12) tea"),
+        )
+        assertEquals("It opened on 5 May 2025. It is free.", readingMarkdown("It opened on 5 May\n2025. It is free."))
+        // After an empty line, or beside another item, it starts an item.
+        val lists = "Steps\n\n3. three\n4. four\n\n1. one\n\n   more about\n   one\n2. two\n- a\n   7. inner"
+        assertEquals("Steps\n\n3. three\n4. four\n\n1. one\n\n   more about one\n2. two\n- a 7. inner", readingMarkdown(lists))
+    }
+
+    @Test
     fun aNoteWithoutClosedFrontMatterOrWithWindowsLineEndingsStaysReadable() {
         assertEquals("---\nNot front matter, as it never closes.", readingMarkdown("---\nNot front matter, as it never closes."))
         assertEquals("", readingMarkdown("---\na: b\n---"))
