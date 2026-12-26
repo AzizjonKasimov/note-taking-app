@@ -3,7 +3,9 @@ package com.azizjon.notes.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextRange
 import com.mohamedrejeb.richeditor.model.RichTextState
 
@@ -40,12 +42,11 @@ internal data class DetectedMarkdownPaste(
  * Markdown autoformat for typed list prefixes and plain-text clipboard pastes. Native rich HTML
  * paste remains untouched unless its inserted plain text exactly matches Markdown on the clipboard.
  */
-@Suppress("DEPRECATION")
 @Composable
 fun MarkdownShortcuts(state: RichTextState) {
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
 
-    LaunchedEffect(state, clipboardManager) {
+    LaunchedEffect(state, clipboard) {
         var previous = EditorTextSnapshot(state.annotatedString.text, state.selection)
         var lastNonCollapsedSelection: TextRange? =
             state.selection.takeUnless { it.collapsed }
@@ -74,7 +75,7 @@ fun MarkdownShortcuts(state: RichTextState) {
                         beforeText = previous.text,
                         afterText = current.text,
                         replacedRanges = candidateRanges,
-                        clipboardText = clipboardManager.getText()?.text,
+                        clipboardText = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString(),
                     )
                 } else {
                     null
@@ -146,19 +147,24 @@ internal fun detectMarkdownPaste(
 
 internal fun applyMarkdownPaste(state: RichTextState, paste: DetectedMarkdownPaste) {
     var insertionIndex = paste.replacedRange.min
-    state.removeTextRange(
-        TextRange(insertionIndex, insertionIndex + paste.clipboardText.length),
-    )
+    val pasted = TextRange(insertionIndex, insertionIndex + paste.clipboardText.length)
+    // A list that was cut or copied in this editor, or on a web page, brings its formatting along, and the
+    // library has made items of it. The clipboard's plain text knows less, such as no bold words.
+    if (state.annotatedString.paragraphStyles.any { it.start in pasted && it.isListItem }) return
+    state.removeTextRange(pasted)
     if (containsBlockMarkdown(paste.markdown)) {
         val textWithGap = state.annotatedString.text
+        val line = state.wordsOfLineAt(insertionIndex)
         val leftWhitespaceStart = textWithGap
-            .substring(0, insertionIndex)
-            .indexOfLast { it != ' ' && it != '\t' }
-            .plus(1)
+            .substring(line.min, insertionIndex)
+            .trimEnd(' ', '\t')
+            .let { line.min + it.length }
         val rightWhitespaceEnd = textWithGap
-            .substring(insertionIndex)
-            .indexOfFirst { it != ' ' && it != '\t' }
-            .let { if (it == -1) textWithGap.length else insertionIndex + it }
+            .substring(insertionIndex, line.max)
+            .trimStart(' ', '\t')
+            .let { line.max - it.length }
+        val needsLeadingParagraph = leftWhitespaceStart > line.min
+        val needsTrailingParagraph = rightWhitespaceEnd < line.max
         if (rightWhitespaceEnd > insertionIndex) {
             state.removeTextRange(TextRange(insertionIndex, rightWhitespaceEnd))
         }
@@ -167,9 +173,6 @@ internal fun applyMarkdownPaste(state: RichTextState, paste: DetectedMarkdownPas
             insertionIndex = leftWhitespaceStart
         }
 
-        val remainingText = state.annotatedString.text
-        val needsLeadingParagraph = insertionIndex > 0
-        val needsTrailingParagraph = insertionIndex < remainingText.length
         val separators = buildString {
             if (needsLeadingParagraph) append('\n')
             if (needsTrailingParagraph) append('\n')
@@ -200,6 +203,22 @@ internal fun applyMarkdownPaste(state: RichTextState, paste: DetectedMarkdownPas
         }
     }
 }
+
+/**
+ * The words of the line at [index]: without the mark of a list item, and without the space that stands for
+ * the line break in the editor's text, which would otherwise pass for a space between words.
+ */
+private fun RichTextState.wordsOfLineAt(index: Int): TextRange {
+    val text = annotatedString.text
+    val line = annotatedString.paragraphStyles.lastOrNull { it.start <= index } ?: return TextRange(0, text.length)
+    val start = if (line.isListItem) text.indexOf(' ', line.start) + 1 else line.start
+    val end = if (line.end == text.length) line.end else line.end - 1
+    return TextRange(minOf(start, index), maxOf(end, index))
+}
+
+/** Only list items stand further in than the text around them. */
+private val AnnotatedString.Range<ParagraphStyle>.isListItem: Boolean
+    get() = (item.textIndent?.restLine?.value ?: 0f) > 0f
 
 internal fun prepareMarkdownForPaste(raw: String): String =
     autoLinkify(normalizeVisualListMarkers(raw.normalizeLineEndings()))

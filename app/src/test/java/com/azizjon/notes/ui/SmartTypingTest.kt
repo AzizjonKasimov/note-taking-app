@@ -126,6 +126,29 @@ class SmartTypingTest {
     }
 
     @Test
+    fun `a list pasted on a line of its own leaves the lines around it alone`() {
+        val state = RichTextState()
+        state.setMarkdown("For the trip\n\n- tent\n- lamp")
+        // The empty line above the list, which the keyboard's clip or another app puts the text in.
+        val at = state.annotatedString.text.indexOf("trip") + 5
+        state.addTextAtIndex(at, "• rope")
+        applyMarkdownPaste(state, DetectedMarkdownPaste(TextRange(at), "• rope", "- rope"))
+        assertEquals("For the trip\n\n- rope\n- tent\n- lamp", state.toMarkdown())
+    }
+
+    @Test
+    fun `a list pasted with its formatting keeps it`() {
+        val state = RichTextState()
+        state.setMarkdown("For the trip\n\n- tent")
+        val at = state.annotatedString.text.indexOf("trip") + 5
+        state.insertHtml("<ul><li>a <b>long</b> rope</li></ul>", at)
+        val pasted = state.toMarkdown()
+        assertTrue(pasted, pasted.contains("- a **long** rope"))
+        applyMarkdownPaste(state, DetectedMarkdownPaste(TextRange(at), "• a long rope", "- a long rope"))
+        assertEquals(pasted, state.toMarkdown())
+    }
+
+    @Test
     fun `formats inline markdown without disturbing surrounding text`() {
         val state = RichTextState()
         state.setMarkdown("Before after")
