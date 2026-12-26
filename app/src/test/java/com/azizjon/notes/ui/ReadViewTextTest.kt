@@ -46,13 +46,21 @@ class ReadViewTextTest {
     }
 
     @Test
+    fun aToDoLineShowsWhetherItIsDone() {
+        assertEquals(
+            listOf("• ☐ call the club", "• ☑ buy tea", "• ⊟ bake a cake", "• a plain item"),
+            lines("- [ ] call the club\n- [x] buy tea\n- [-] bake a cake\n- a plain item"),
+        )
+    }
+
+    @Test
     fun wordsBetweenTildesStay() {
         assertEquals(listOf("Reached ~5 a day, then settled at~ 3 a day."), lines("Reached **~5 a day, then settled at ~3 a day**."))
     }
 
     /**
-     * Compares every note of a real repo with what the read view shows of it, words and top-level list
-     * numbers, and prints each one that differs. Reads only:
+     * Compares every note of a real repo with what the read view shows of it, words, top-level list
+     * numbers, and the marks of to-do lines, and prints each one that differs. Reads only:
      * `gradlew testDebugUnitTest --tests *ReadViewTextTest -Plinks.census=<repo folder>`
      */
     @Test
@@ -61,17 +69,31 @@ class ReadViewTextTest {
         assumeTrue("no -Plinks.census folder", folder != null)
         val files = NoteFiles(File(folder!!))
         val notes = files.listMarkdown().sorted()
+        var toDos = 0
         val differ = notes.mapNotNull { path ->
             val text = files.read(path).orEmpty()
             val state = view(path, text) { files.itemAt(it) != RepoItem.NOTHING }
+            val marks = marks(text)
+            val boxes = state.annotatedString.text.filter { it in "☐☑⊟" }
+            toDos += marks.length
+            if (marks != boxes) return@mapNotNull "$path: to-do lines [$marks] shown [$boxes]"
             val written = written(RepoLinks.withLinks(path, readingMarkdown(text)) { files.itemAt(it) != RepoItem.NOTHING })
             val shown = shown(state)
             if (written == shown) return@mapNotNull null
             val at = maxOf(0, written.commonPrefixWith(shown).length - 15)
             "$path: written [${written.drop(at).take(60)}] shown [${shown.drop(at).take(60)}]"
         }
-        println("${notes.size} notes read; the read view shows other words or numbers in ${differ.size}")
+        println("${notes.size} notes read, with $toDos to-do lines; the read view shows other words, numbers, or marks in ${differ.size}")
         differ.forEach { println("  $it") }
+    }
+
+    /** The boxes that the to-do lines of [note] should show, in their order. */
+    private fun marks(note: String): String {
+        var inFence = false
+        return note.lines().mapNotNull { line ->
+            if (fence.containsMatchIn(line)) inFence = !inFence
+            toDo.find(line)?.takeUnless { inFence }?.let { mapOf(" " to "☐", "-" to "⊟")[it.groupValues[1]] ?: "☑" }
+        }.joinToString("")
     }
 
     /** The letters and digits of a note's Markdown that a reader should see. */
@@ -88,7 +110,7 @@ class ReadViewTextTest {
                 val item = listItem.find(line)
                 // The library numbers a list inside another one as i, ii, iii.
                 val number = item?.groupValues?.get(2).takeIf { item != null && item.groupValues[1].length < 2 }.orEmpty()
-                val words = line.removePrefix(item?.value.orEmpty()).replace(checkbox, "").replace(linkTarget, "]")
+                val words = line.removePrefix(item?.value.orEmpty()).replace(linkTarget, "]")
                 number + words.replace(codeOrTag) { if (it.value.startsWith("`")) it.value else "" }
             }
         }.filter(Char::isLetterOrDigit)
@@ -104,7 +126,7 @@ class ReadViewTextTest {
     private val codeOrTag = Regex("""`[^`]*`|</?[a-zA-Z][^>]*>""")
     private val fence = Regex("""^\s*(```|~~~)""")
     private val listItem = Regex("""^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+""")
-    private val checkbox = Regex("""^\[[ xX]]\s""")
+    private val toDo = Regex("""^[\s>]*(?:[-*+]|\d{1,9}[.)])\s+\[([ xX-])]\s""")
     private val linkTarget = Regex("""]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)""")
     private val innerNumber = Regex("""^\s*[a-z]+\. """)
 }

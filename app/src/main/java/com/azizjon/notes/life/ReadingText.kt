@@ -3,6 +3,9 @@ package com.azizjon.notes.life
 private val FENCE = Regex("""^\s*(```|~~~)""")
 private val HEADING_START = Regex("""^\s{0,3}#{1,6}(\s|$)""")
 private val LIST_START = Regex("""^(\s*)([-*+]|(\d{1,9})[.)])\s+""")
+
+/** A to-do line up to its mark (1), and the mark (2): a space for open, `x` for done, `-` for skipped, as in the reminder list. */
+private val TO_DO = Regex("""^([\s>]*(?:[-*+]|\d{1,9}[.)])\s+)\[([ xX-])](?=\s|$)""")
 private val THEMATIC_BREAK = Regex("""^\s{0,3}([-*_])(\s*\1){2,}\s*$""")
 private val HARD_BREAK = Regex("""( {2,}|\\)$""")
 
@@ -11,6 +14,7 @@ private val HARD_BREAK = Regex("""( {2,}|\\)$""")
  * the lines of each paragraph and list item joined, as Markdown reads them. Files written on the PC
  * wrap their lines at about 100 characters; the rich text view kept each of those breaks, which on a
  * phone left short broken lines, and cut list items apart so their numbers started again at 1.
+ * To-do lines get a box, ticked or not, in place of their mark, which the rich text view leaves out.
  * The note's file is never changed: this is only what the read view is given.
  */
 fun readingMarkdown(text: String): String {
@@ -44,7 +48,7 @@ fun readingMarkdown(text: String): String {
                 continues = false
             }
             item != null || trimmed.startsWith(">") -> {
-                out += line
+                out += TO_DO.replace(line) { it.groupValues[1] + box(it.groupValues[2]) }
                 continues = true
                 textIndent = item?.value?.length ?: indent
             }
@@ -57,6 +61,12 @@ fun readingMarkdown(text: String): String {
         }
     }
     return out.joinToString("\n")
+}
+
+private fun box(mark: String): String = when (mark) {
+    " " -> "☐"
+    "-" -> "⊟"
+    else -> "☑"
 }
 
 /** [text] without a `---` front matter block at its very top; unchanged when the block is not closed. */

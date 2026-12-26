@@ -8,9 +8,9 @@ today: the user's own profile, an archived person, one never reminded about, one
 days, one every month and late, one with no talk saved, and old and recent talks. A "Certificates"
 notebook holds every kind of link a note can have, and the files they lead to (PDFs, a picture, a
 table), so links, the folder screen, and opening, saving, and sharing a file can be tried. A "Lists"
-notebook holds numbered lists past ten items and inside other lists, a short note that rich editing
-takes, and a note that names the marks of a clash without holding one. Serve it with the sync test
-server:
+notebook holds numbered lists past ten items and inside other lists, to-do lines (open, done, and
+skipped), a short note that rich editing takes, and a note that names the marks of a clash without
+holding one. Serve it with the sync test server:
 
     python -I tools/fake-life/make.py <new folder> --rules <a repo with ASSISTANT.md>
     git clone --bare <new folder> <root>/life.git
@@ -127,6 +127,7 @@ def lists(root: str) -> None:
     """The "Lists" notebook: what the rich text library once showed or edited wrong."""
     os.makedirs(os.path.join(root, "lists"))
     write(root, "lists/README.md", LISTS)
+    write(root, "lists/to-dos.md", TO_DOS)
     write(root, "lists/packing.md", "# Packing\n\nFor the trip\n\n- tent\n- lamp\n\nAsk Dana for the keys\n")
     write(root, "lists/two-versions.md", "# Two versions\n\nWhen the phone and the PC change the same line, both versions stay between\n"
           "`<<<<<<< phone` and `>>>>>>> PC`. This note only says so.\n")
@@ -162,6 +163,25 @@ LISTS = """# Lists
 
 The club started in
 2025. It has reached **~30 members, and wants ~50** by summer.
+"""
+
+TO_DOS = """# To-dos for the club day
+
+- [ ] 2027-01-09 Ask Dana which room is free, and tell everyone in the group which one it is before
+  the evening
+- [x] 2027-01-05 Buy tea
+- [-] 2027-01-06 Bake a cake
+- a plain item
+
+## Bags
+
+1. [x] tent
+2. [ ] lamp
+   - [x] batteries
+   - [ ] a spare bulb
+
+- [ ] **Bold words**, and [a link](packing.md)
+- type [x] when done
 """
 
 CERTIFICATES = """# Certificates

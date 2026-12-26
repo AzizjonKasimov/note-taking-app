@@ -80,6 +80,19 @@ Saturday 2:00 PM, at a café. You will talk about the club and the meetup workin
     }
 
     @Test
+    fun toDoLinesGetABox() {
+        assertEquals(
+            "- ☐ call the club about\n  - ☑ the room\n- ⊟ bake a cake\n1. ☑ tea\n* ☐\n> - ☐ in a quote",
+            readingMarkdown("- [ ] call the club about\n  - [x] the room\n- [-] bake a cake\n1. [X] tea\n* [ ]\n> - [ ] in a quote"),
+        )
+        // The lines a computer wrapped are joined as in any item.
+        assertEquals("- ☑ call the club about the room\n- ☐ tea", readingMarkdown("- [x] call the club about\n  the room\n- [ ] tea"))
+        // Not to-do lines: a link, a mark further on, and code.
+        val others = "- [x](https://example.com) is a link\n- type [x] when done\n\n[ ] no item\n\n```\n- [ ] code\n```"
+        assertEquals(others, readingMarkdown(others))
+    }
+
+    @Test
     fun aNoteWithoutClosedFrontMatterOrWithWindowsLineEndingsStaysReadable() {
         assertEquals("---\nNot front matter, as it never closes.", readingMarkdown("---\nNot front matter, as it never closes."))
         assertEquals("", readingMarkdown("---\na: b\n---"))

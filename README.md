@@ -14,8 +14,9 @@ on the phone (**JGit**) and syncs it, so the phone and your computer share one s
   made on the phone or on your computer (see below)
 - A Markdown editor that keeps each file exactly as written, and WYSIWYG editing (bold, italic,
   links, nested lists, Markdown paste) for notes it can't change by accident
-- A read view made for the phone: a file's front matter is left out, and lines wrapped on a computer
-  are joined into their paragraph or list item, so long notes read cleanly on a small screen
+- A read view made for the phone: a file's front matter is left out, lines wrapped on a computer are
+  joined into their paragraph or list item, and to-do lines (`- [ ]`, `- [x]`) show a box that is
+  ticked or not, so long notes read cleanly on a small screen
 - Links that work on the phone: to another note, a heading, a folder, or a file such as a PDF, also
   where a note only names the file in code marks (see below)
 - Open, save to Downloads, or share any file in the repo, such as a PDF or a picture
