@@ -34,10 +34,17 @@ class FolderRepo(val root: File) : AssistantRepo {
     companion object {
         private var isolated = false
 
+        /** Holds the repos and git settings of this test program, and goes when the program ends. */
+        private val temp: File by lazy {
+            Files.createTempDirectory("assistant").toFile().also { dir ->
+                Runtime.getRuntime().addShutdownHook(Thread { dir.deleteRecursively() })
+            }
+        }
+
         /** Keeps the PC's own git settings (such as line-ending conversion) out of the tests. */
         fun isolateGitConfig() {
             if (!isolated) {
-                ClashHarness.isolateGitConfig(Files.createTempDirectory("assistant-git").toFile())
+                ClashHarness.isolateGitConfig(File(temp, "config"))
                 isolated = true
             }
         }
@@ -45,7 +52,7 @@ class FolderRepo(val root: File) : AssistantRepo {
         /** A new repo in a temporary folder holding [files], committed. */
         fun create(files: Map<String, String>): FolderRepo {
             isolateGitConfig()
-            val dir = Files.createTempDirectory("assistant-repo").toFile()
+            val dir = Files.createTempDirectory(temp.toPath(), "repo").toFile()
             Git.init().setDirectory(dir).setInitialBranch("main").call().use { git ->
                 files.forEach { (path, text) -> File(dir, path).apply { parentFile.mkdirs() }.writeText(text) }
                 git.add().addFilepattern(".").call()
