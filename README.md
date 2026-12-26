@@ -174,10 +174,15 @@ middle of a sync, a small journal lets the next sync finish it.
 This is checked by a **clash harness** (`app/src/sharedTest/.../ClashHarness.kt`) that makes random,
 clashing edits on a phone and a computer, kills syncs at every step, and checks that no line is
 lost, that both sides end with the same files, and that GitHub's history only moves forward. It
-runs as a unit test and on a device:
+runs as a unit test (40 runs of 150 rounds each, several runs side by side) and on a device:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest "-Pclash.seeds=40"
+# All unit tests, the harness included (about 5 minutes on a PC with 8 cores)
+.\gradlew.bat testDebugUnitTest
+# A longer check, and run 26 alone
+.\gradlew.bat testDebugUnitTest --tests *ClashHarnessTest "-Pclash.seeds=500" "-Pclash.rounds=300"
+.\gradlew.bat testDebugUnitTest --tests *ClashHarnessTest "-Pclash.from=26" "-Pclash.seeds=26"
+# On a device
 adb shell am instrument -w -e class com.azizjon.notes.life.ClashHarnessDeviceTest -e seeds 8 com.azizjon.notes.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 

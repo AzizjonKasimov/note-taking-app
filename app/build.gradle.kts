@@ -84,6 +84,13 @@ android {
                 System.getenv("GATEWAY_TOKEN")?.let { test.environment("GATEWAY_TOKEN", it) }
             }
             test.testLogging { showStandardStreams = true }
+            // The clash harness takes minutes, though it runs its seeds side by side; the other test
+            // classes get Java programs of their own beside it.
+            test.maxParallelForks = 4
+            // JGit asks for its folder's canonical path at every object lookup, and since Java 12 each
+            // answer comes from the disk anew: a third of the clash harness's time on Windows. This
+            // has Java remember the answers. (Java 21 dropped the setting and ignores it.)
+            test.systemProperty("sun.io.useCanonCaches", "true")
         }
     }
 
