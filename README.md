@@ -190,6 +190,9 @@ runs as a unit test (40 runs of 150 rounds each, several runs side by side) and 
 adb shell am instrument -w -e class com.azizjon.notes.life.ClashHarnessDeviceTest -e seeds 8 com.azizjon.notes.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+On a PC the tests work in `butler-tests`, in the system's temporary folder, and delete their folders
+when they end. What a failed or stopped run leaves there is deleted by the first test run a week later.
+
 To try sync on an emulator without GitHub, serve a bare copy of a repo with
 `tools/sync-test-server/serve.py` (git's http-backend behind a made-up token) and connect the debug
 app to `http://10.0.2.2:8765/<name>.git`; only debug builds may use plain HTTP, and only to 10.0.2.2.

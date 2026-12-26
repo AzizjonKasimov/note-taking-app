@@ -92,6 +92,20 @@ android {
             // answer comes from the disk anew: a third of the clash harness's time on Windows. This
             // has Java remember the answers. (Java 21 dropped the setting and ignores it.)
             test.systemProperty("sun.io.useCanonCaches", "true")
+            // The tests' temporary folders get a folder of their own, and each run first deletes what has
+            // lain there for a week: a failed clash run, the live assistant test's copy, a run that was
+            // stopped halfway. Windows clears old temporary files by itself, but not read-only ones, and
+            // git makes every file it stores read-only. The folder is not in build/, so that no test's
+            // repo lies inside this one.
+            val temp = File(System.getProperty("java.io.tmpdir"), "butler-tests")
+            test.systemProperty("java.io.tmpdir", temp.path)
+            test.doFirst {
+                temp.mkdirs()
+                val weekAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
+                temp.listFiles().orEmpty().filter { it.lastModified() < weekAgo }.forEach { old ->
+                    runCatching { delete(old) }.onFailure { logger.warn("Could not delete $old: ${it.message}") }
+                }
+            }
         }
     }
 
